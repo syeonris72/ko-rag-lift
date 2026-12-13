@@ -1,0 +1,24 @@
+# 비밀 정보
+.env
+.env.*
+!.env.example
+
+# 데이터 · 실행 결과
+data/*
+!data/.gitkeep
+outputs/*
+!outputs/.gitkeep
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# 기타
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
