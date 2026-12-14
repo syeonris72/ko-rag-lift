@@ -46,11 +46,18 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--max-chars", type=int, default=12000)
+    ap.add_argument("--rerank-sample", type=int, default=None,
+                    help="리랭크(N1 · N2)는 시드 고정 표본 n문항에만 적용 (CPU 시간 절약). dense 지표는 전체 문항")
+    ap.add_argument("--seed", type=int, default=20261213)
     args = ap.parse_args()
 
     items = active_items(read_jsonl(args.items))
     if args.limit:
         items = items[: args.limit]
+    rerank_qids = {it["qid"] for it in items}
+    if args.rerank_sample and args.rerank_sample < len(items):
+        rng = np.random.default_rng(args.seed)
+        rerank_qids = {items[i]["qid"] for i in rng.choice(len(items), args.rerank_sample, replace=False)}
     index = DenseIndex.load(Path(args.index))
     retriever = Retriever(
         index, STEncoder(EMBED_MODEL, device=args.device),
@@ -66,26 +73,33 @@ def main() -> None:
     for it in tqdm(items, desc="items"):
         q, gold = it["question"], set(it["meta"]["gold_usable_ids"])
         dense40 = retriever.dense(q, 40)
-        reranked = retriever.rerank(q, list(dense40))
         n0 = builder.build("N0", q, gold, it["qid"])
-        n1 = builder.build("N1", q, gold, it["qid"])
-        n2 = builder.build("N2", q, gold, it["qid"])
-        rows.append({
+        row = {
             "qid": it["qid"],
             "subject": it["meta"].get("subject"),
             "n_gold_docs": len(gold),
             "dense@8": hit_any(dense40[:8], gold),
             "dense@40": hit_any(dense40, gold),
-            "rerank@8": hit_any(reranked[:8], gold),
-            "gold_docs_in_n1": len({h.doc_id for h in n1} & gold),
-            "n1_pids": [h.pid for h in n1],
             "chars_n0": sum(len(h.text) for h in n0), "k_n0": len(n0),
-            "chars_n1": sum(len(h.text) for h in n1), "k_n1": len(n1),
-            "chars_n2": sum(len(h.text) for h in n2), "k_n2": len(n2),
-            "n2_distractors": sum(h.role == "distractor" for h in n2),
-            "n2_gold_in_distractors": any(h.role == "distractor" and h.doc_id in gold for h in n2),
-        })
+            "n0_all_gold": all(h.doc_id in gold for h in n0),
+            "reranked": it["qid"] in rerank_qids,
+        }
+        if row["reranked"]:
+            reranked = retriever.rerank(q, list(dense40))
+            n1 = builder.build("N1", q, gold, it["qid"])
+            n2 = builder.build("N2", q, gold, it["qid"])
+            row.update({
+                "rerank@8": hit_any(reranked[:8], gold),
+                "gold_docs_in_n1": len({h.doc_id for h in n1} & gold),
+                "n1_pids": [h.pid for h in n1],
+                "chars_n1": sum(len(h.text) for h in n1), "k_n1": len(n1),
+                "chars_n2": sum(len(h.text) for h in n2), "k_n2": len(n2),
+                "n2_distractors": sum(h.role == "distractor" for h in n2),
+                "n2_gold_in_distractors": any(h.role == "distractor" and h.doc_id in gold for h in n2),
+            })
+        rows.append(row)
     elapsed = time.time() - t0
+    rr_rows = [r for r in rows if r["reranked"]]
 
     with open(out / "per_item.jsonl", "w", encoding="utf-8", newline="\n") as f:
         for r in rows:
@@ -98,24 +112,32 @@ def main() -> None:
     for r in rows:
         by_subj[r["subject"]].append(r)
 
-    def dist(key):
-        a = np.array([r[key] for r in rows])
-        return {"mean": int(a.mean()), "p50": int(np.median(a)), "p90": int(np.percentile(a, 90)), "max": int(a.max())}
+    def dist(key, rs):
+        a = np.array([r[key] for r in rs])
+        return {"mean": int(a.mean()), "p50": int(np.median(a)), "p90": int(np.percentile(a, 90)),
+                "max": int(a.max())} if len(a) else None
 
     summary = {
         "n_items": len(rows),
-        "recall": {k: rate(k) for k in ("dense@8", "dense@40", "rerank@8")},
-        "recall_by_subject": {s: {"n": len(rs), **{k: rate(k, rs) for k in ("dense@8", "rerank@8")}}
+        "n_items_reranked": len(rr_rows),
+        "recall_all_items": {k: rate(k) for k in ("dense@8", "dense@40")},
+        "recall_rerank_sample": {k: rate(k, rr_rows) for k in ("dense@8", "dense@40", "rerank@8")},
+        "recall_by_subject": {s: {"n": len(rs), "dense@8": rate("dense@8", rs), "dense@40": rate("dense@40", rs)}
                               for s, rs in by_subj.items()},
-        "mean_gold_docs_in_n1": round(float(np.mean([r["gold_docs_in_n1"] for r in rows])), 2),
-        "context_chars": {c: dist(f"chars_{c}") for c in ("n0", "n1", "n2")},
-        "k": {c: dist(f"k_{c}") for c in ("n0", "n1", "n2")},
-        "n2_over_max_chars": int(sum(r["chars_n2"] > args.max_chars for r in rows)),
-        "n2_all_have_5_distractors": all(r["n2_distractors"] == 5 for r in rows),
-        "n2_any_gold_in_distractors": any(r["n2_gold_in_distractors"] for r in rows),
+        "n0_all_gold": all(r["n0_all_gold"] for r in rows),
+        "context_chars": {"n0": dist("chars_n0", rows), "n1": dist("chars_n1", rr_rows),
+                          "n2": dist("chars_n2", rr_rows)},
+        "k": {"n0": dist("k_n0", rows), "n1": dist("k_n1", rr_rows), "n2": dist("k_n2", rr_rows)},
         "elapsed_s": round(elapsed, 1),
         "s_per_item": round(elapsed / max(1, len(rows)), 2),
     }
+    if rr_rows:
+        summary.update({
+            "mean_gold_docs_in_n1": round(float(np.mean([r["gold_docs_in_n1"] for r in rr_rows])), 2),
+            "n2_over_max_chars": int(sum(r["chars_n2"] > args.max_chars for r in rr_rows)),
+            "n2_all_have_5_distractors": all(r["n2_distractors"] == 5 for r in rr_rows),
+            "n2_any_gold_in_distractors": any(r["n2_gold_in_distractors"] for r in rr_rows),
+        })
     (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 
