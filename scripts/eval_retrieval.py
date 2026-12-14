@@ -49,6 +49,9 @@ def main() -> None:
     ap.add_argument("--rerank-sample", type=int, default=None,
                     help="리랭크(N1 · N2)는 시드 고정 표본 n문항에만 적용 (CPU 시간 절약). dense 지표는 전체 문항")
     ap.add_argument("--seed", type=int, default=20261213)
+    ap.add_argument("--rerank-max-len", type=int, default=1024)
+    ap.add_argument("--rerank-cache", default=None,
+                    help="리랭크 점수 캐시 파일 (기본: 인덱스 폴더/rerank_cache.jsonl, max_len이 1024가 아니면 rerank_cache_ml{N}.jsonl)")
     args = ap.parse_args()
 
     items = active_items(read_jsonl(args.items))
@@ -61,8 +64,10 @@ def main() -> None:
     index = DenseIndex.load(Path(args.index))
     retriever = Retriever(
         index, STEncoder(EMBED_MODEL, device=args.device),
-        CEReranker(RERANK_MODEL, device=args.device),
-        RerankCache(Path(args.index) / "rerank_cache.jsonl"),
+        CEReranker(RERANK_MODEL, device=args.device, max_length=args.rerank_max_len),
+        RerankCache(Path(args.rerank_cache) if args.rerank_cache else
+                    Path(args.index) / ("rerank_cache.jsonl" if args.rerank_max_len == 1024
+                                        else f"rerank_cache_ml{args.rerank_max_len}.jsonl")),
     )
     builder = ContextBuilder(retriever, NoiseConfig(max_chars=args.max_chars, n2_cap_mode="base_only"))
 
