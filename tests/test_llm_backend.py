@@ -279,3 +279,39 @@ def test_default_concurrency_is_8():
 
     run(main())
     assert mock.max_in_flight == 8
+
+
+# ---------------------------------------------------------------- thinking 켜기 (4단계 S1-B · S2-B)
+@pytest.mark.parametrize("alias,expected", [
+    ("or-qwen", {"reasoning": {"enabled": True, "max_tokens": 1500}}),
+    ("vllm-qwen", {"chat_template_kwargs": {"enable_thinking": True}}),
+    ("suffix", None),
+])
+def test_thinking_on_request(alias, expected):
+    mock = MockAsyncOpenAI()
+    client = make_factory(mock).get(alias)
+    run(client.chat(MSGS, temperature=0.1, max_tokens=2000, step="s", run_key="k",
+                    thinking=True, thinking_budget=1500))
+    req = mock.requests[0]
+    assert req.get("extra_body") == expected
+    assert not req["messages"][-1]["content"].endswith("/no_think")
+
+
+def test_thinking_on_is_not_a_leak():
+    mock = MockAsyncOpenAI(lambda r: {"content": "<think>추론</think>정답: B"})
+    logger = CallLogger(None)
+    client = make_factory(mock, logger).get("vllm-qwen")
+    res = run(client.chat(MSGS, temperature=0.1, max_tokens=2000, step="s", run_key="k", thinking=True))
+    assert res.text == "정답: B" and res.thinking_text == "추론"
+    assert res.thinking_enabled and not res.thinking_leak
+    assert logger.records[0]["thinking_enabled"] is True and logger.records[0]["response_thinking"] == "추론"
+
+
+def test_thinking_on_rejected_for_models_without_thinking():
+    from rag_lift.llm.config import supports_thinking, thinking_request_options
+
+    cfg = make_config()
+    assert not supports_thinking(cfg.model("gemma"))
+    with pytest.raises(ValueError):
+        thinking_request_options(cfg.model("gemma"), enabled=True)
+    assert thinking_request_options(cfg.model("gemma")) == {}
