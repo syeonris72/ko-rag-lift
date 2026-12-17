@@ -22,3 +22,6 @@ dist/
 .ipynb_checkpoints/
 .DS_Store
 Thumbs.db
+
+# 충돌 덤프
+*.stackdump
