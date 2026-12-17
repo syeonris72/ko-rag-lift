@@ -87,18 +87,37 @@ def load_models_config(path: str | Path = "configs/models.yaml") -> ModelsConfig
         return parse_models_config(yaml.safe_load(f))
 
 
-def thinking_request_options(spec: ModelSpec) -> dict[str, Any]:
-    """thinking 끄기용 extra_body. no_think_suffix · none 은 요청 본문 변경 없음."""
+def supports_thinking(spec: ModelSpec) -> bool:
+    """thinking 을 켤 수 있는 모델인지. thinking_control=none (예: Gemma 3) 은 켤 방법이 없음."""
+    return spec.thinking_control != "none"
+
+
+def thinking_request_options(
+    spec: ModelSpec, enabled: bool = False, budget: int | None = None
+) -> dict[str, Any]:
+    """thinking 켜기 · 끄기용 extra_body. no_think_suffix · none 은 요청 본문 변경 없음.
+
+    enabled=True 는 예산 맞춤 구조(S1-B · S2-B)에서만 씀. budget 은 OpenRouter reasoning.max_tokens
+    로만 전달되고, vLLM(chat_template)은 예산 지정이 없어 전체 max_tokens 로만 상한을 둠.
+    """
+    if enabled and not supports_thinking(spec):
+        raise ValueError(f"{spec.alias}: thinking_control=none 이라 thinking 을 켤 수 없음")
     if spec.thinking_control == "chat_template":
-        return {"chat_template_kwargs": {"enable_thinking": False}}
+        return {"chat_template_kwargs": {"enable_thinking": bool(enabled)}}
     if spec.thinking_control == "openrouter_reasoning":
-        return {"reasoning": {"enabled": False}}
+        opts: dict[str, Any] = {"enabled": bool(enabled)}
+        if enabled and budget:
+            opts["max_tokens"] = int(budget)
+        return {"reasoning": opts}
     return {}
 
 
-def apply_no_think_suffix(spec: ModelSpec, messages: list[dict]) -> list[dict]:
-    """no_think_suffix 방식이면 마지막 user 메시지 끝에 /no_think 추가 (원본 목록은 그대로)."""
-    if spec.thinking_control != "no_think_suffix":
+def apply_no_think_suffix(spec: ModelSpec, messages: list[dict], enabled: bool = False) -> list[dict]:
+    """no_think_suffix 방식이면 마지막 user 메시지 끝에 /no_think 추가 (원본 목록은 그대로).
+
+    thinking 을 켠 호출(enabled=True)에는 붙이지 않음 (Qwen3 기본값이 thinking 켜짐).
+    """
+    if spec.thinking_control != "no_think_suffix" or enabled:
         return messages
     out = [dict(m) for m in messages]
     for m in reversed(out):

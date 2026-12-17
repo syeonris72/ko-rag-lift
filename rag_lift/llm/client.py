@@ -31,9 +31,23 @@ THINK_BLOCK = re.compile(r"<think>(.*?)</think>", re.DOTALL)
 
 
 def strip_think(text: str) -> tuple[str, str]:
-    """응답 본문에서 <think>…</think> 블록 분리 → (답변, thinking 내용)."""
-    thoughts = "".join(THINK_BLOCK.findall(text or ""))
-    return THINK_BLOCK.sub("", text or "").strip(), thoughts.strip()
+    """응답 본문에서 <think>…</think> 블록 분리 → (답변, thinking 내용).
+
+    - 짝이 맞는 블록은 모두 thinking
+    - 여는 태그 없이 </think> 만 있으면 (채팅 템플릿이 <think> 를 프롬프트에 넣은 경우) 그 앞까지 thinking
+    - 닫는 태그 없이 <think> 만 있으면 (출력 상한에서 잘린 경우) 그 뒤 전부 thinking
+      → thinking 안의 "정답: X" 를 답으로 잘못 읽지 않게 함
+    """
+    text = text or ""
+    thoughts = THINK_BLOCK.findall(text)
+    rest = THINK_BLOCK.sub("", text)
+    if "</think>" in rest:
+        before, _, rest = rest.rpartition("</think>")
+        thoughts.insert(0, before)
+    if "<think>" in rest:
+        rest, _, after = rest.partition("<think>")
+        thoughts.append(after)
+    return rest.strip(), "\n".join(t.strip() for t in thoughts if t.strip())
 
 
 @dataclass
@@ -50,6 +64,8 @@ class ChatResult:
     attempts: int
     model: str
     backend: str
+    thinking_enabled: bool = False  # 이 호출에서 thinking 을 켰는지 (S1-B · S2-B)
+    thinking_text: str = ""         # <think> 블록 또는 reasoning 필드 내용
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -78,9 +94,12 @@ class LLMClient:
         step: str,
         run_key: str,
         log_extra: dict[str, Any] | None = None,
+        thinking: bool = False,
+        thinking_budget: int | None = None,
     ) -> ChatResult:
-        sent_messages = apply_no_think_suffix(self.spec, messages)
-        extra_body = thinking_request_options(self.spec)
+        """thinking=False 가 기본 (설계서 3.3). True 는 S1-B · S2-B 처럼 예산을 맞춘 구조에서만."""
+        sent_messages = apply_no_think_suffix(self.spec, messages, enabled=thinking)
+        extra_body = thinking_request_options(self.spec, enabled=thinking, budget=thinking_budget)
         request = {
             "model": self.spec.name,
             "messages": sent_messages,
@@ -110,12 +129,13 @@ class LLMClient:
                 await self.sleep(delay)
                 continue
 
-            result = self._parse(resp, sent_messages, extra_body, latency, attempt)
-            self._log(run_key, step, request, attempt, latency, result=result, log_extra=log_extra)
+            result = self._parse(resp, sent_messages, extra_body, latency, attempt, thinking)
+            self._log(run_key, step, request, attempt, latency, result=result, log_extra=log_extra,
+                      thinking=thinking)
             return result
 
     # ------------------------------------------------------------------
-    def _parse(self, resp, messages, extra_body, latency, attempt) -> ChatResult:
+    def _parse(self, resp, messages, extra_body, latency, attempt, thinking=False) -> ChatResult:
         choice = resp.choices[0]
         msg = choice.message
         raw = msg.content or ""
@@ -134,7 +154,9 @@ class LLMClient:
             ct, s2 = self.token_counter.count_text(raw + reasoning_field)
             source = "estimate" if "estimate" in (s1, s2) else "tokenizer"
 
-        leak = bool(think_inline) or bool(str(reasoning_field).strip()) or bool(reasoning_tokens)
+        thought = "\n".join(t for t in (think_inline, str(reasoning_field).strip()) if t)
+        # thinking 을 켠 호출에서는 추론 내용이 나오는 게 정상이므로 leak 아님
+        leak = (not thinking) and (bool(thought) or bool(reasoning_tokens))
         return ChatResult(
             text=text,
             raw_text=raw,
@@ -148,9 +170,12 @@ class LLMClient:
             attempts=attempt,
             model=self.spec.alias,
             backend=self.spec.backend,
+            thinking_enabled=thinking,
+            thinking_text=thought,
         )
 
-    def _log(self, run_key, step, request, attempt, latency, *, result=None, error=None, log_extra=None):
+    def _log(self, run_key, step, request, attempt, latency, *, result=None, error=None, log_extra=None,
+             thinking=False):
         rec: dict[str, Any] = {
             "run_key": run_key,
             "step": step,
@@ -159,6 +184,7 @@ class LLMClient:
             "backend": self.spec.backend,
             "prompt_version": self.prompt_version,
             "thinking_control": self.spec.thinking_control,
+            "thinking_enabled": thinking,
             "attempt": attempt,
             "ok": error is None,
             "latency_s": round(latency, 4),
@@ -176,6 +202,8 @@ class LLMClient:
                 response=result.text,
                 response_raw=result.raw_text,
             )
+            if thinking:
+                rec["response_thinking"] = result.thinking_text
         if error is not None:
             rec.update(error_type=type(error).__name__, error=str(error)[:500])
         if log_extra:
