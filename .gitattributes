@@ -1,0 +1,2 @@
+# 프롬프트는 OS 와 상관없이 LF 로 저장 (고정본 해시가 Windows 에서도 같게)
+prompts/** text eol=lf

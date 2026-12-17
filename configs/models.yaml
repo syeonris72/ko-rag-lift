@@ -1,0 +1,56 @@
+# 생성 모델 설정
+# - backend: backends 항목 이름 (base_url · API 키 환경변수 정의)
+# - name: 백엔드에 보낼 모델 이름
+# - tokenizer: usage 가 없을 때 토큰 수를 직접 셀 Hugging Face 토크나이저
+# - thinking_control: thinking(추론) 모드 끄는 방식
+#     chat_template      vLLM: chat_template_kwargs={"enable_thinking": false}
+#     openrouter_reasoning  OpenRouter: reasoning={"enabled": false}
+#     no_think_suffix    마지막 user 메시지 끝에 " /no_think" 추가 (위 둘이 안 될 때의 대안, 로그에 기록됨)
+#     none               thinking 모드 없는 모델 (Gemma 3)
+#
+# OpenRouter 제공 여부 · 지원 파라미터 확인: 2026-12-15, https://openrouter.ai/api/v1/models
+#   qwen/qwen3-14b  제공, reasoning 파라미터 지원
+#   google/gemma-3-12b-it  제공, reasoning 파라미터 없음 (thinking 모드 없음)
+#   qwen/qwen3-8b   목록에 없음 → 6단계 스모크 테스트 모델은 실행 전 다시 결정
+
+backends:
+  openrouter:
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+  vllm:
+    base_url_env: VLLM_BASE_URL      # 예: http://<runpod-host>:8000/v1
+    api_key_env: VLLM_API_KEY        # vLLM --api-key 를 쓰지 않으면 비워 둠
+    api_key_default: EMPTY
+
+defaults:
+  concurrency: 8        # 백엔드별 동시 요청 수 (asyncio 세마포어)
+  max_retries: 3        # 네트워크 · 5xx · 429 오류 재시도 횟수
+  retry_base_s: 1.0     # 지수 대기: 1, 2, 4초 (+ 무작위 지연)
+  timeout_s: 120
+
+models:
+  qwen3-8b:
+    backend: openrouter
+    name: qwen/qwen3-8b
+    tokenizer: Qwen/Qwen3-8B
+    thinking_control: openrouter_reasoning
+  qwen3-14b:
+    backend: openrouter
+    name: qwen/qwen3-14b
+    tokenizer: Qwen/Qwen3-14B
+    thinking_control: openrouter_reasoning
+  gemma3-12b:
+    backend: openrouter
+    name: google/gemma-3-12b-it
+    tokenizer: google/gemma-3-12b-it
+    thinking_control: none
+  qwen3-4b-vllm:
+    backend: vllm
+    name: Qwen/Qwen3-4B
+    tokenizer: Qwen/Qwen3-4B
+    thinking_control: chat_template
+  qwen3-14b-vllm:
+    backend: vllm
+    name: Qwen/Qwen3-14B
+    tokenizer: Qwen/Qwen3-14B
+    thinking_control: chat_template
