@@ -158,6 +158,9 @@ def test_prompt_manifest_is_stable():
     ("정답: A 라고 했지만 다시 보면\n정답: D", "D"),
     ("답은 C 입니다", None),
     ("정답: F", None),
+    ("정답: C입니다", "C"),
+    ("정답: D번", "D"),
+    ("정답: Close", None),
 ])
 def test_parse_answer(text, expected):
     assert parse_answer(text) == expected
@@ -204,6 +207,7 @@ def test_s1_uses_question_as_query_and_numbers_evidence():
     assert builder.calls[0]["query"] == ITEM["question"]
     assert builder.calls[0]["condition"] == "N0"
     assert builder.calls[0]["gold"] == ["prec_0001"]  # 사용 가능한 정답 판례만
+    assert builder.calls[0]["seed_key"] == "kcl_mcqa_0001"  # 2단계 평가와 같은 시드
     user = mock.requests[0]["messages"][-1]["content"]
     assert "[1] 판례1-0" in user and "[3] 판례1-2" in user
     assert "prec_" not in user  # 문서 ID 는 보여 주지 않음
@@ -415,3 +419,31 @@ def test_evidence_pool_keeps_numbers():
     assert pool.add(a, 1) == [1, 2]
     assert pool.add(b, 2) == [2, 3]
     assert pool.format(pool.by_numbers([3, 1])) == "[1] a\n\n[3] c"
+
+
+def test_s1b_truncated_thinking_is_not_an_answer():
+    # vLLM 은 thinking 예산을 못 정해 출력 상한에서 thinking 이 잘릴 수 있음 → thinking 속 "정답" 을 답으로 읽지 않음
+    resp = {"content": "<think>정답: A 인가? 다시 보면", "finish_reason": "length"}
+    ctx, *_ = setup("S1-B", Script(s1_answer=resp, retry=resp), model="vllm-qwen")
+    res = run(ctx)
+    assert res.answer is None and res.format_unrecovered == ["s1b_answer"]
+
+
+def test_prompt_v1_matches_frozen_manifest():
+    # v1 은 고정본. 이 테스트가 실패하면 v1 을 고치지 말고 prompts/v2 를 새로 만들 것 (결정 003)
+    PROMPTS.check_frozen()
+    assert PROMPTS.frozen_manifest() == PROMPTS.manifest()
+
+
+def test_check_frozen_detects_change(tmp_path):
+    d = tmp_path / "v9"
+    d.mkdir()
+    (d / "system.txt").write_text("원래\n", encoding="utf-8")
+    ps = PromptSet.load("v9", tmp_path)
+    with pytest.raises(RuntimeError):
+        ps.check_frozen(tmp_path)  # 아직 고정 안 함
+    (d / "MANIFEST.sha256").write_text(f"{ps.manifest()['system']}  system.txt\n", encoding="utf-8")
+    ps.check_frozen(tmp_path)
+    (d / "system.txt").write_text("바뀜\n", encoding="utf-8")
+    with pytest.raises(RuntimeError):
+        PromptSet.load("v9", tmp_path).check_frozen(tmp_path)

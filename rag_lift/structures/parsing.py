@@ -6,7 +6,8 @@ import re
 from typing import Any
 
 CHOICES = ("A", "B", "C", "D", "E")
-_ANSWER = re.compile(r"정답\s*[:：]\s*[\(\[]?\s*([A-E])\b")
+# 기호 뒤에 영문자만 아니면 됨 ("정답: C입니다", "정답: C번"도 인정, "정답: Close" 는 아님)
+_ANSWER = re.compile(r"정답\s*[:：]\s*[\(\[]?\s*([A-E])(?![A-Za-z])")
 _QUERY = re.compile(r"검색어\s*[:：]\s*(.+)")
 _CITE = re.compile(r"\[(\d+)\]")
 

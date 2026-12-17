@@ -31,9 +31,23 @@ THINK_BLOCK = re.compile(r"<think>(.*?)</think>", re.DOTALL)
 
 
 def strip_think(text: str) -> tuple[str, str]:
-    """응답 본문에서 <think>…</think> 블록 분리 → (답변, thinking 내용)."""
-    thoughts = "".join(THINK_BLOCK.findall(text or ""))
-    return THINK_BLOCK.sub("", text or "").strip(), thoughts.strip()
+    """응답 본문에서 <think>…</think> 블록 분리 → (답변, thinking 내용).
+
+    - 짝이 맞는 블록은 모두 thinking
+    - 여는 태그 없이 </think> 만 있으면 (채팅 템플릿이 <think> 를 프롬프트에 넣은 경우) 그 앞까지 thinking
+    - 닫는 태그 없이 <think> 만 있으면 (출력 상한에서 잘린 경우) 그 뒤 전부 thinking
+      → thinking 안의 "정답: X" 를 답으로 잘못 읽지 않게 함
+    """
+    text = text or ""
+    thoughts = THINK_BLOCK.findall(text)
+    rest = THINK_BLOCK.sub("", text)
+    if "</think>" in rest:
+        before, _, rest = rest.rpartition("</think>")
+        thoughts.insert(0, before)
+    if "<think>" in rest:
+        rest, _, after = rest.partition("<think>")
+        thoughts.append(after)
+    return rest.strip(), "\n".join(t.strip() for t in thoughts if t.strip())
 
 
 @dataclass

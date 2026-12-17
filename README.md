@@ -14,7 +14,7 @@
 | S3 | 계획 → 하위 질문별 검색 · 초안 → 선택 → 합성 → 검증 (멀티 에이전트) | 약 5~7 |
 | S1-B, S2-B | S1 · S2에 thinking 을 켜고 출력 총량을 약 2,000 토큰으로 맞춘 비교용 변형 | 1 / 2~4 |
 
-구현 세부와 대체 규칙: [결정 003](docs/decisions/003_structure_details.md), 프롬프트: `prompts/v1/`
+구현 세부와 대체 규칙: [결정 003](docs/decisions/003_structure_details.md), 프롬프트: `prompts/v1/` (고정본, [설명](prompts/README.md))
 
 근거 잡음 조건: N0(정답 근거만), N1(실제 검색 상위 8개), N2(N1 + 방해 조각 5개)
 

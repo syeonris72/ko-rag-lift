@@ -315,3 +315,12 @@ def test_thinking_on_rejected_for_models_without_thinking():
     with pytest.raises(ValueError):
         thinking_request_options(cfg.model("gemma"), enabled=True)
     assert thinking_request_options(cfg.model("gemma")) == {}
+
+
+@pytest.mark.parametrize("raw,text,thought", [
+    ("추론 중</think>정답: C", "정답: C", "추론 중"),              # 템플릿이 <think> 를 넣은 경우
+    ("<think>정답: A 인가? 더 보면", "", "정답: A 인가? 더 보면"),   # 출력 상한에서 잘림
+    ("<think>a</think>본문<think>b</think>끝", "본문끝", "a\nb"),
+])
+def test_strip_think_unbalanced(raw, text, thought):
+    assert strip_think(raw) == (text, thought)

@@ -80,7 +80,8 @@ class Run:
 
     @property
     def search_seed(self) -> str:
-        return f"{self.dataset}|{self.qid}"
+        # 2단계 검색 평가(scripts/eval_retrieval.py)와 같은 시드 → N2 방해 조각 위치가 같음
+        return self.qid
 
 
 @dataclass
