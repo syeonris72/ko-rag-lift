@@ -75,7 +75,8 @@ def make_runner(tmp_path, *, cfg=None, items=None, responder=None, mode="mock", 
 def test_repo_experiment_configs_load():
     pilot = load_experiment_config(ROOT / "configs/experiments/pilot1_kcl.yaml")
     smoke = load_experiment_config(ROOT / "configs/experiments/smoke_kcl.yaml")
-    assert pilot.conditions["S0"] == ["none"] and pilot.conditions["S1-B"] == ["N1"]
+    assert pilot.conditions["S0"] == ["none"]
+    assert all(pilot.conditions[s] == ["N0", "N1", "N2"] for s in ("S1", "S2", "S3", "S1-B", "S2-B"))
     assert pilot.noise.n2_cap_mode == "base_only" and pilot.reranker is False
     assert smoke.items.sample == 10 and set(smoke.conditions) == {"S0", "S1", "S2", "S3"}
     from rag_lift.llm import load_models_config

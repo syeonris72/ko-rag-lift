@@ -3,7 +3,7 @@
 설정 한 파일 = 실행 하나 (모델 · 구조 · 잡음 · 반복 · 문항 범위).
 - conditions: 구조마다 돌릴 잡음 조건 목록
   - S0 은 검색이 없어 잡음 조건과 무관 → "none" 으로 한 번만 돌리고 분석에서 N0 · N1 · N2 기준선으로 같이 씀
-  - S1-B · S2-B 는 설계서 T2 조건 수(모델당 S0 1 + RAG 구조 3 × 잡음 3 + 예산 변형 2 = 12)에 맞춰 N1 만 (결정 005)
+  - S1-B · S2-B 도 잡음 3단계 모두 (결정 005, 2026-12-20 사용자 결정)
 - thinking 을 켤 수 없는 모델(thinking_control: none)의 S1-B · S2-B 는 실행 목록에서 빼고 skipped 로 기록
 """
 from __future__ import annotations
