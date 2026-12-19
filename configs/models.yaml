@@ -12,6 +12,9 @@
 #   qwen/qwen3-14b  제공, reasoning 파라미터 지원
 #   google/gemma-3-12b-it  제공, reasoning 파라미터 없음 (thinking 모드 없음)
 #   qwen/qwen3-8b   목록에 없음 → 6단계 스모크 테스트 모델은 실행 전 다시 결정
+# 2026-12-19 다시 확인 (결정 004)
+#   qwen/qwen3-8b   2026-11-08 이후 제공자 없음 → qwen/qwen3-32b 로 교체
+#   qwen/qwen3-32b  제공 (DeepInfra · Tenstorrent · SiliconFlow), 세 제공자 모두 reasoning 파라미터 지원
 
 backends:
   openrouter:
@@ -29,10 +32,10 @@ defaults:
   timeout_s: 120
 
 models:
-  qwen3-8b:
+  qwen3-32b:
     backend: openrouter
-    name: qwen/qwen3-8b
-    tokenizer: Qwen/Qwen3-8B
+    name: qwen/qwen3-32b
+    tokenizer: Qwen/Qwen3-32B
     thinking_control: openrouter_reasoning
   qwen3-14b:
     backend: openrouter

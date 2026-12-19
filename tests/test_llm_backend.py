@@ -56,7 +56,7 @@ async def no_sleep(_):
 # ---------------------------------------------------------------- 설정
 def test_models_yaml_loads():
     cfg = load_models_config(ROOT / "configs" / "models.yaml")
-    assert {"qwen3-8b", "qwen3-14b", "gemma3-12b", "qwen3-4b-vllm", "qwen3-14b-vllm"} <= set(cfg.models)
+    assert {"qwen3-32b", "qwen3-14b", "gemma3-12b", "qwen3-4b-vllm", "qwen3-14b-vllm"} <= set(cfg.models)
     assert cfg.model("qwen3-4b-vllm").thinking_control == "chat_template"
     assert cfg.model("gemma3-12b").thinking_control == "none"
     assert cfg.backend_of("qwen3-14b").base_url == "https://openrouter.ai/api/v1"
