@@ -1,0 +1,36 @@
+# 1차 파일럿: KCL MCQA 282문항, OpenRouter 모델 3개 (결정 004 · 005)
+# 실행: python scripts/run_experiment.py configs/experiments/pilot1_kcl.yaml           (모의 모델, 비용 없음)
+#       python scripts/run_experiment.py configs/experiments/pilot1_kcl.yaml --live    (실제 API, 비용 발생)
+name: pilot1_kcl
+dataset: kcl_mcqa
+items_path: data/processed/kcl_mcqa_items.jsonl
+index_dir: data/index/kcl_bge-m3
+prompt_version: v1
+models_config: configs/models.yaml
+models: [qwen3-14b, qwen3-32b, gemma3-12b]
+model_meta:            # 부호 안정성(H1 · H2) 계산용 계열 · 크기
+  qwen3-14b: {family: qwen3, size_b: 14}
+  qwen3-32b: {family: qwen3, size_b: 32}
+  gemma3-12b: {family: gemma3, size_b: 12}
+  qwen3-4b-vllm: {family: qwen3, size_b: 4}
+  qwen3-14b-vllm: {family: qwen3, size_b: 14}
+conditions:
+  S0: [none]           # 검색 없음 → 한 번만 돌리고 N0 · N1 · N2 기준선으로 같이 씀
+  S1: [N0, N1, N2]
+  S2: [N0, N1, N2]
+  S3: [N0, N1, N2]
+  S1-B: [N1]           # 예산 변형은 N1 만 (설계서 T2 조건 수 기준, 결정 005)
+  S2-B: [N1]
+reps: 1
+items:
+  limit: null
+  sample: null
+  seed: 20261213
+noise:
+  k_final: 8
+  n_distractors: 5
+  max_chars: 12000
+  n2_cap_mode: base_only   # 결정 002
+reranker: false            # 결정 001
+max_inflight_runs: 16
+max_consecutive_errors: 20
