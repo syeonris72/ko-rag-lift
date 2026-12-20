@@ -1,0 +1,30 @@
+# 스모크 테스트: 10문항(시드 고정 표본), S0~S3, N1 (결정 001 의 6단계 계획)
+# 형식 지키기 · thinking 끄기 · 토큰 수를 실제 모델로 처음 확인하는 용도. 모델당 약 $0.1 (결정 004 어림값)
+name: smoke_kcl
+dataset: kcl_mcqa
+items_path: data/processed/kcl_mcqa_items.jsonl
+index_dir: data/index/kcl_bge-m3
+prompt_version: v1
+models_config: configs/models.yaml
+models: [qwen3-14b, qwen3-32b, gemma3-12b]
+model_meta:
+  qwen3-14b: {family: qwen3, size_b: 14}
+  qwen3-32b: {family: qwen3, size_b: 32}
+  gemma3-12b: {family: gemma3, size_b: 12}
+conditions:
+  S0: [none]
+  S1: [N1]
+  S2: [N1]
+  S3: [N1]
+reps: 1
+items:
+  sample: 10
+  seed: 20261213
+noise:
+  k_final: 8
+  n_distractors: 5
+  max_chars: 12000
+  n2_cap_mode: base_only
+reranker: false
+max_inflight_runs: 8
+max_consecutive_errors: 10

@@ -36,12 +36,29 @@ copy .env.example .env   # API 키는 .env 에만 입력
 .venv\Scripts\python -m pytest
 ```
 
+## 실행 · 채점
+
+실험 설정은 `configs/experiments/` 에 있습니다. 기본은 모의 모델이라 API 를 부르지 않고, `--live` 를 줘야 실제 모델을 부릅니다. 세부: [결정 005](docs/decisions/005_runner_scoring.md)
+
+```powershell
+# 실행 목록만 보기
+.venv\Scripts\python scripts\run_experiment.py configs\experiments\smoke_kcl.yaml --plan-only
+# 모의 모델로 끝까지 돌려 보기 → outputs\runs\smoke_kcl-mock\
+.venv\Scripts\python scripts\run_experiment.py configs\experiments\smoke_kcl.yaml
+# 실제 API (비용 발생, 실행 전 확인) → outputs\runs\smoke_kcl\
+.venv\Scripts\python scripts\run_experiment.py configs\experiments\smoke_kcl.yaml --live --models qwen3-32b
+# 채점 · lift 분석 → outputs\runs\smoke_kcl\analysis\report.md
+.venv\Scripts\python scripts\score_run.py outputs\runs\smoke_kcl
+```
+
+중단되거나 오류가 난 뒤에는 같은 명령을 다시 실행하면 남은 실행만 돌립니다.
+
 ## 폴더 구조
 
 ```
 configs/      모델 · 실험 설정
 prompts/      구조별 프롬프트 (버전별 폴더)
-rag_lift/     data · retrieval · llm · structures · scoring · analysis
+rag_lift/     data · retrieval · llm · structures · runner · scoring · analysis
 scripts/      인덱스 생성 · 실행 · 채점 · 보고서
 tests/
 data/         (git 제외)
