@@ -1,0 +1,18 @@
+# S3 확인 실험 (결정 008): 1차 파일럿의 S3 기록으로 종합 · 검증만 다시 실행
+# 실행: python scripts/run_replay.py configs/experiments/s3_replay_kcl.yaml           (모의 모델, 비용 없음)
+#       python scripts/run_replay.py configs/experiments/s3_replay_kcl.yaml --live    (실제 API, 비용 발생)
+name: s3_replay_kcl
+replay:
+  source: outputs/runs/pilot1_kcl
+  keep_max_chars: 12000    # S1 의 문맥 상한과 같음
+dataset: kcl_mcqa
+items_path: data/processed/kcl_mcqa_items.jsonl
+index_dir: data/index/kcl_bge-m3
+prompt_version: v1
+models_config: configs/models.yaml
+models: [qwen3-14b, qwen3-32b, gemma3-12b]
+conditions:
+  S3: [N0, N1, N2]
+reps: 1
+max_inflight_runs: 16
+max_consecutive_errors: 20

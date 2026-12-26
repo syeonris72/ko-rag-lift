@@ -96,6 +96,7 @@ copy .env.example .env
 |---|---|
 | `smoke_kcl.yaml` | 스모크 테스트: 10문항, S0~S3, N1 |
 | `pilot1_kcl.yaml` | 1차 파일럿: 282문항, 모든 구조, N0~N2 |
+| `s3_replay_kcl.yaml` | S3 확인 실험: 저장된 S3 기록으로 종합 · 검증만 다시 실행, `run_replay.py` · `score_replay.py` 사용 ([결정 008](docs/decisions/008_s3_replay.md)) |
 | `smoke_budget_*.yaml`, `smoke_s2b_query_off.yaml` | S1-B · S2-B 출력 상한 시험 ([결정 007](docs/decisions/007_per_model_budget.md)) |
 
 모델과 제공자 설정은 [`configs/models.yaml`](configs/models.yaml)에 있습니다.

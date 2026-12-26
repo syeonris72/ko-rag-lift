@@ -61,7 +61,6 @@ async def run_s3(ctx: Ctx):
         if not d_idx:
             ctx.result.fallbacks.append("s3_select:no_valid_draft_use_all")
             d_idx = list(range(1, len(drafts) + 1))
-    chosen_drafts = [drafts[i - 1] for i in d_idx]
     chosen_hits = ev.by_numbers(e_nums)
     if not chosen_hits:
         cited = [n for i in d_idx for n in cited_numbers(drafts[i - 1])]
@@ -69,12 +68,22 @@ async def run_s3(ctx: Ctx):
         ctx.result.fallbacks.append("s3_select:evidence_from_citations" if cited else "s3_select:all_evidence")
     shown, dropped = ev.capped(chosen_hits, MULTI_CONTEXT_MAX_CHARS)
     ctx.result.evidence_dropped = dropped
+    return await synth_and_verify(ctx, ev, shown, chosen_drafts_text(subs, drafts, d_idx), d_idx)
+
+
+def chosen_drafts_text(subs: list[str], drafts: list[str], d_idx: list[int]) -> str:
+    return "\n\n".join(f"[초안 {i}] 하위 질문: {subs[i - 1]}\n{drafts[i - 1]}" for i in d_idx)
+
+
+async def synth_and_verify(ctx: Ctx, ev: EvidencePool, shown: list, drafts_text: str, d_idx: list[int]):
+    """종합 → 검증 → 최종 답. 확인 실험(structures/replay.py)도 같은 코드를 씀."""
+    question = ctx.run.item["question"]
+    L = ctx.limits
     ev_text = ev.format(shown)
-    sel_drafts_text = "\n\n".join(f"[초안 {i}] 하위 질문: {subs[i - 1]}\n{drafts[i - 1]}" for i in d_idx)
 
     # 4. 종합
     synth_ans, synth_text = await ctx.ask(
-        "s3_synth", ctx.prompts.render("s3_synth", evidence=ev_text, drafts=sel_drafts_text, question=question),
+        "s3_synth", ctx.prompts.render("s3_synth", evidence=ev_text, drafts=drafts_text, question=question),
         parse_answer, temperature=T_ANSWER, max_tokens=L.synth,
     )
 
