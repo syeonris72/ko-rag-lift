@@ -2,7 +2,7 @@
 
 - thinking 모드 끄기: configs/models.yaml 의 thinking_control
 - 토큰 수: 응답 usage 우선, 없으면 토크나이저로 계산 (token_source 로 표시)
-- 재시도: 네트워크 · 타임아웃 · 429 · 5xx 오류 최대 max_retries 회, 지수 대기. 시도마다 로그 1줄
+- 재시도: 네트워크 · 타임아웃 · 429 · 5xx 오류 · 빈 응답(choices 없음) 최대 max_retries 회, 지수 대기. 시도마다 로그 1줄
 - 동시 요청: 백엔드별 asyncio 세마포어 (기본 8)
 - 제공자 고정: models.yaml 의 provider 를 OpenRouter 요청 본문에 넣고, 실제로 응답한 제공자를 기록 (결정 006)
 """
@@ -28,10 +28,16 @@ from .config import (
 )
 from .tokens import TokenCounter
 
+
+class EmptyResponseError(Exception):
+    """HTTP 는 성공했지만 choices 가 비어 있는 응답 (제공자 오류가 본문에 담겨 온 경우 등)."""
+
+
 RETRYABLE_ERRORS: tuple[type[Exception], ...] = (
     openai.APIConnectionError,  # APITimeoutError 포함
     openai.RateLimitError,
     openai.InternalServerError,
+    EmptyResponseError,
 )
 
 THINK_BLOCK = re.compile(r"<think>(.*?)</think>", re.DOTALL)
@@ -127,6 +133,8 @@ class LLMClient:
             async with self.semaphore:
                 try:
                     resp = await self.openai_client.chat.completions.create(**request)
+                    if not getattr(resp, "choices", None):
+                        raise EmptyResponseError(f"choices 없음 (error={getattr(resp, 'error', None)!r})")
                     error = None
                 except RETRYABLE_ERRORS as e:
                     resp, error = None, e

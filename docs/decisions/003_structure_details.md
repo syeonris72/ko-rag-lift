@@ -40,13 +40,13 @@
 ## 4. 예산 맞춤 구조 S1-B · S2-B
 
 - thinking 켬, 구조 전체 생성 출력(thinking 포함) **2,000 토큰** 상한
-  - S1-B: 호출 1회, max_tokens 2,000
-  - S2-B: 호출마다 남은 예산을 max_tokens 로 씀. 남은 예산이 1,024 미만이면 추가 검색 없이 바로 답
-  - OpenRouter: `reasoning.max_tokens` = 남은 예산 − 512 (답 쓸 몫)
+  - S1-B: 호출 1회 (thinking 이 잘리면 답 몫으로 1회 더, 결정 007 수정)
+  - S2-B: 검색어 단계는 thinking 끔 (상한 128, 결정 007 수정), 판단 · 답변은 호출마다 남은 예산 − 512 를 max_tokens 로 씀. 남은 예산이 1,024 미만이면 추가 검색 없이 바로 답
+  - OpenRouter: `reasoning.max_tokens` = 호출 max_tokens − 512 (DeepInfra 는 지키지 않음, 결정 007 수정)
   - vLLM: thinking 예산 지정 방법이 없어 max_tokens 만으로 묶음 → thinking 이 잘리면 답이 없을 수 있음 (형식 실패로 기록)
 - thinking 을 켤 수 없는 모델(`thinking_control: none`, 예: Gemma 3)은 S1-B · S2-B 를 돌리지 않음 (`StructureNotApplicable`)
 - 2,000 은 설계서의 "S3 평균 출력" 추정치. 파일럿에서 S3 실제 평균 출력을 재고 다시 맞출 것
-  - → 스모크 테스트에서 잰 모델별 S3 평균 출력으로 맞추기로 함 (2026-12-26 사용자 결정, 결정 007)
+  - → 모델별 S3 평균 출력으로 맞추려 했으나 답이 잘려 2,000 유지 (2026-12-26 사용자 결정, 결정 007 수정)
 - 확인 필요: 설계서는 S2-B 를 "S2 + 출력 총량 상한"으로만 적음. thinking 을 켤지 여부는 이 제안의 해석
 
 ## 5. 형식 실패 처리 (설계서 3.3: 기록 + 재시도 1회)

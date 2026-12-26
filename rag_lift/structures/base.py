@@ -55,7 +55,7 @@ class StepLimits:
 class BudgetConfig:
     """S1-B · S2-B 예산 (설계서 3.2: S3 평균 출력에 맞춘 약 2,000 토큰)."""
     total_output: int = 2000      # 구조 전체 생성 출력 상한 (thinking 포함)
-    answer_reserve: int = 512     # thinking 뒤 답을 쓸 몫 (OpenRouter reasoning.max_tokens 계산용)
+    answer_reserve: int = 512     # thinking 호출이 쓰지 못하게 남겨 두는 답 몫 (결정 007)
     min_call: int = 1024          # S2-B: 남은 예산이 이보다 적으면 추가 검색 없이 바로 답
 
 
@@ -185,14 +185,23 @@ class Ctx:
         thinking: bool = False,
         thinking_budget: int | None = None,
         budget_pool: "BudgetPool | None" = None,
+        retry_truncated: bool = True,
     ) -> tuple[Any, str]:
-        """호출 → 해석. 형식이 틀리면 1회 재시도. (해석 결과 또는 None, 마지막 답변 본문)."""
+        """호출 → 해석. 형식이 틀리면 1회 재시도. (해석 결과 또는 None, 마지막 답변 본문).
+
+        예산(budget_pool)을 쓰는 thinking 호출이 출력 상한에서 잘려 답이 없으면, 형식 재시도 대신
+        thinking 을 끄고 같은 요청을 남겨 둔 답 몫으로 다시 보냄. retry_truncated=False 면 다시 보내지 않고
+        끝냄 (S2-B 판단 단계: 부른 쪽이 답 몫으로 마지막 답을 받음).
+        """
         msgs = self.messages(user_text)
         parsed, text = None, ""
         for attempt in (1, 2):
             mt, tb = max_tokens, thinking_budget
             if budget_pool is not None:
-                mt, tb = budget_pool.limits(max_tokens)
+                if thinking and not budget_pool.can_think():
+                    thinking = False
+                    self.result.fallbacks.append(f"{step}:no_think_low_budget")
+                mt, tb = budget_pool.limits(max_tokens, thinking)
                 if mt <= 0:
                     self.result.fallbacks.append(f"{step}:budget_exhausted")
                     break
@@ -219,8 +228,15 @@ class Ctx:
             })
             if parsed is not None:
                 break
+            truncated = budget_pool is not None and thinking and getattr(r, "finish_reason", None) == "length"
             if attempt == 1:
                 self.result.format_failures.append(step)
+                if truncated:
+                    self.result.fallbacks.append(f"{step}:thinking_truncated")
+                    if not retry_truncated:
+                        break
+                    thinking = False
+                    continue
                 msgs = msgs + [
                     {"role": "assistant", "content": text},
                     {"role": "user", "content": self.prompts.texts[FORMAT_RETRY_PROMPT]},
@@ -264,9 +280,20 @@ class BudgetPool:
     def spend(self, n: int) -> None:
         self.used += n
 
-    def limits(self, _step_max: int) -> tuple[int, int | None]:
-        """이번 호출의 (max_tokens, thinking 예산). thinking 이 출력 상한을 다 쓰지 않게 답 몫을 남김."""
-        mt = self.remaining
+    def can_think(self) -> bool:
+        """답 몫을 빼고도 thinking 에 쓸 만큼(답 몫 이상) 남았는지."""
+        return self.remaining >= 2 * self.answer_reserve
+
+    def limits(self, step_max: int, thinking: bool = True) -> tuple[int, int | None]:
+        """이번 호출의 (max_tokens, thinking 예산).
+
+        - thinking 을 켠 호출: 남은 예산에서 답 몫(answer_reserve)을 뺀 만큼만 씀. 제공자가 thinking 예산을
+          지키지 않아도 (DeepInfra, 결정 007) 잘린 뒤 답을 쓸 몫이 남음
+        - thinking 을 끈 호출: 단계별 상한과 남은 예산 중 작은 쪽
+        """
+        if not thinking:
+            return min(step_max, self.remaining), None
+        mt = max(0, self.remaining - self.answer_reserve)
         tb = mt - self.answer_reserve
         return mt, (tb if tb > 0 else None)
 
