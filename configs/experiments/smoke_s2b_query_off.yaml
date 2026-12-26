@@ -1,0 +1,27 @@
+# S2-B 재시험: 검색어 단계만 thinking 끔, 출력 상한 2,000 (결정 007). smoke_kcl 과 같은 10문항 · N1
+# smoke_budget_2000 의 S2-B(검색어 단계도 thinking 켬)와 비교하는 용도
+name: smoke_s2b_query_off
+dataset: kcl_mcqa
+items_path: data/processed/kcl_mcqa_items.jsonl
+index_dir: data/index/kcl_bge-m3
+prompt_version: v1
+models_config: configs/models.yaml
+models: [qwen3-14b, qwen3-32b]   # Gemma 3 는 thinking 이 없어 제외
+model_meta:
+  qwen3-14b: {family: qwen3, size_b: 14}
+  qwen3-32b: {family: qwen3, size_b: 32}
+conditions:
+  S2-B: [N1]
+budget_output: {qwen3-14b: 2000, qwen3-32b: 2000}
+reps: 1
+items:
+  sample: 10
+  seed: 20261213
+noise:
+  k_final: 8
+  n_distractors: 5
+  max_chars: 12000
+  n2_cap_mode: base_only
+reranker: false
+max_inflight_runs: 8
+max_consecutive_errors: 10

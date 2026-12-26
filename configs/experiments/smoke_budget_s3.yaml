@@ -1,0 +1,28 @@
+# 예산 변형 스모크: S1-B · S2-B, 출력 상한 S3 실측 평균 (610 / 560) (결정 007 확인용). smoke_kcl 과 같은 10문항 · N1
+# thinking 예산이 지켜지는지, 답이 잘리지 않는지, S2-B 추가 검색이 가능한지 실제 모델로 확인
+name: smoke_budget_s3
+dataset: kcl_mcqa
+items_path: data/processed/kcl_mcqa_items.jsonl
+index_dir: data/index/kcl_bge-m3
+prompt_version: v1
+models_config: configs/models.yaml
+models: [qwen3-14b, qwen3-32b]   # Gemma 3 는 thinking 이 없어 제외
+model_meta:
+  qwen3-14b: {family: qwen3, size_b: 14}
+  qwen3-32b: {family: qwen3, size_b: 32}
+conditions:
+  S1-B: [N1]
+  S2-B: [N1]
+budget_output: {qwen3-14b: 610, qwen3-32b: 560}
+reps: 1
+items:
+  sample: 10
+  seed: 20261213
+noise:
+  k_final: 8
+  n_distractors: 5
+  max_chars: 12000
+  n2_cap_mode: base_only
+reranker: false
+max_inflight_runs: 8
+max_consecutive_errors: 10

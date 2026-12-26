@@ -1,7 +1,7 @@
 """모의(mock) 백엔드: AsyncOpenAI 의 chat.completions.create 와 같은 모양.
 
 API 호출 없이 구조 · 실행기 · 로그를 시험할 때 사용.
-- responder(request) -> str | dict : 요청을 받아 응답 본문(또는 {"content", "usage", ...}) 반환
+- responder(request) -> str | dict : 요청을 받아 응답 본문(또는 {"content", "usage", ...}) 반환. None 이면 choices 가 빈 응답
 - fail_times: 처음 n번은 연결 오류를 냄 (재시도 시험)
 - with_usage=False: usage 없는 응답 (토크나이저 계산 경로 시험)
 """
@@ -41,6 +41,8 @@ class _Completions:
             out = p.responder(request)
         finally:
             p.in_flight -= 1
+        if out is None:   # 빈 응답 (choices 없음)
+            return SimpleNamespace(choices=None, usage=None, model=request["model"], error={"code": 502})
         if isinstance(out, str):
             out = {"content": out}
         content = out["content"]

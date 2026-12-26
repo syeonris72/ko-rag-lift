@@ -335,8 +335,8 @@ def test_s1b_turns_thinking_on_with_budget():
     ctx, mock, logger, _, _ = setup("S1-B", Script(s1_answer=resp))
     res = run(ctx)
     req = mock.requests[0]
-    assert req["max_tokens"] == 2000
-    assert req["extra_body"] == {"reasoning": {"enabled": True, "max_tokens": 1488}}
+    assert req["max_tokens"] == 1488   # 2,000 에서 답 몫 512 를 남김
+    assert req["extra_body"] == {"reasoning": {"enabled": True, "max_tokens": 976}}
     assert res.correct and res.thinking_leaks == 0 and res.reasoning_tokens == 800
     assert res.budget == {"total": 2000, "used": 900, "remaining": 1100}
     assert logger.records[0]["thinking_enabled"] is True
@@ -363,15 +363,16 @@ def test_budget_structures_not_applicable_without_thinking(structure):
 def test_s2b_shares_one_output_budget():
     usage = lambda n: {"prompt_tokens": 10, "completion_tokens": n}
     script = Script(
-        s2_query={"content": "검색어: q1", "usage": usage(300)},
+        s2_query={"content": "검색어: q1", "usage": usage(100)},
         s2_decide=[{"content": "검색어: q2", "usage": usage(500)}],
         s2_final={"content": "정답: C", "usage": usage(200)},
     )
     ctx, mock, _, builder, script = setup("S2-B", script)
     res = run(ctx)
-    # 남은 예산 2000 → 1700 → 1200 (< 1,024 아님) → 판단 → … 순서로 각 호출 max_tokens 가 줄어듦
-    assert [r["max_tokens"] for r in mock.requests[:3]] == [2000, 1700, 1200]
-    assert all(r["extra_body"]["reasoning"]["enabled"] for r in mock.requests)
+    # 검색어는 단계 상한 128 (thinking 끔), 이후 남은 예산 1900 → 1400 에서 답 몫 512 를 뺀 값
+    assert [r["max_tokens"] for r in mock.requests[:3]] == [128, 1388, 888]
+    assert mock.requests[0]["extra_body"] == {"reasoning": {"enabled": False}}
+    assert all(r["extra_body"]["reasoning"]["enabled"] for r in mock.requests[1:])
     assert res.budget["used"] == sum(s["completion_tokens"] for s in res.steps)
     assert res.budget["used"] <= 2000
 
@@ -424,7 +425,7 @@ def test_evidence_pool_keeps_numbers():
 def test_s1b_truncated_thinking_is_not_an_answer():
     # vLLM 은 thinking 예산을 못 정해 출력 상한에서 thinking 이 잘릴 수 있음 → thinking 속 "정답" 을 답으로 읽지 않음
     resp = {"content": "<think>정답: A 인가? 다시 보면", "finish_reason": "length"}
-    ctx, *_ = setup("S1-B", Script(s1_answer=resp, retry=resp), model="vllm-qwen")
+    ctx, *_ = setup("S1-B", Script(s1_answer=[resp, resp]), model="vllm-qwen")
     res = run(ctx)
     assert res.answer is None and res.format_unrecovered == ["s1b_answer"]
 
@@ -447,3 +448,30 @@ def test_check_frozen_detects_change(tmp_path):
     (d / "system.txt").write_text("바뀜\n", encoding="utf-8")
     with pytest.raises(RuntimeError):
         PromptSet.load("v9", tmp_path).check_frozen(tmp_path)
+
+
+def _cut(n):
+    return {"content": "", "reasoning": "생각...", "finish_reason": "length",
+            "usage": {"prompt_tokens": 10, "completion_tokens": n}}
+
+
+def test_s1b_truncated_thinking_answers_with_reserve():
+    ctx, mock, _, _, script = setup("S1-B", Script(s1_answer=[_cut(1488), "정답: C"]))
+    res = run(ctx)
+    assert script.seen == ["s1_answer", "s1_answer"]   # 형식 재시도 문구 없이 같은 요청
+    assert mock.requests[1]["messages"] == mock.requests[0]["messages"]
+    assert mock.requests[1]["max_tokens"] == 512
+    assert mock.requests[1]["extra_body"] == {"reasoning": {"enabled": False}}
+    assert res.correct and "s1b_answer:thinking_truncated" in res.fallbacks
+    assert res.budget["used"] <= 2000
+
+
+def test_s2b_truncated_decide_goes_to_final_with_reserve():
+    query = {"content": "검색어: q1", "usage": {"prompt_tokens": 10, "completion_tokens": 100}}
+    ctx, mock, _, _, script = setup("S2-B", Script(s2_query=query, s2_decide=_cut(1388)))
+    res = run(ctx)
+    assert script.seen == ["s2_query", "s2_decide", "s2_final"]
+    assert mock.requests[-1]["max_tokens"] == 512
+    assert mock.requests[-1]["extra_body"] == {"reasoning": {"enabled": False}}
+    assert res.correct and res.budget["used"] <= 2000
+    assert {"s2_decide:thinking_truncated", "s2_decide:forced_final"} <= set(res.fallbacks)
