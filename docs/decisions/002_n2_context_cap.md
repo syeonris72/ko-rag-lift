@@ -1,6 +1,6 @@
 # 결정 002. N2 잡음 조건의 문맥 상한 적용 방식
 
-- 상태: 제안 (사용자 확인 대기)
+- 상태: 결정 (2026-12-26, 사용자 확정)
 - 작성일: 2026-12-15
 - 관련 단계: 실행계획서 2단계 (검색 인덱스 · 잡음 조건)
 - 재현: `python scripts/analyze_retrieval_decisions.py` → `outputs/decisions/retrieval_decisions.json`의 `n2_cap`
