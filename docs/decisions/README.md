@@ -11,3 +11,4 @@
 | [004](004_model_swap_qwen3_32b.md) | OpenRouter 모델 교체 | 제공 중단된 Qwen3 8B 대신 Qwen3 32B | 결정 |
 | [005](005_runner_scoring.md) | 실행기 · 채점 | S0 는 한 번, 나머지 구조는 잡음 3단계 모두, 기본 모의 모델 · 이어서 실행, lift 는 문항 bootstrap 10,000회 95% CI, 가설별 표 | 제안 |
 | [006](006_provider_pinning.md) | OpenRouter 제공자 고정 | Qwen3 14B · 32B 를 DeepInfra fp8 로 고정, 다른 제공자로 넘어가지 않음 | 결정 |
+| [007](007_per_model_budget.md) | 예산 변형 출력 상한 | S1-B · S2-B 출력 상한을 스모크에서 잰 모델별 S3 평균 출력으로 (값은 스모크 뒤) | 결정 |
