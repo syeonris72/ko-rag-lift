@@ -72,6 +72,8 @@ class ExperimentConfig:
     model_meta: dict[str, ModelMeta] = field(default_factory=dict)
     max_inflight_runs: int = 16               # 동시에 진행하는 (문항 × 조건) 실행 수
     max_consecutive_errors: int = 20          # 연속 오류가 이만큼 나면 실행 중단 (키 오류 · 잔액 부족 등)
+    # S1-B · S2-B 출력 상한(thinking 포함)을 모델별로 (결정 007). 없는 모델은 BudgetConfig 기본값(2,000)
+    budget_output: dict[str, int] = field(default_factory=dict)
 
     def __post_init__(self):
         if self.reps < 1:
@@ -89,6 +91,9 @@ class ExperimentConfig:
                     raise ValueError(f"{s}: 알 수 없는 잡음 조건 {n} (가능: {NOISE_CONDITIONS})")
         if not self.models:
             raise ValueError("models 가 비어 있음")
+        for m, v in self.budget_output.items():
+            if not isinstance(v, int) or isinstance(v, bool) or v <= 0:
+                raise ValueError(f"budget_output.{m} 는 양의 정수여야 함 (받은 값: {v!r})")
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)

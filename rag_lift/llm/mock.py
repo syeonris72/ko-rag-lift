@@ -59,7 +59,7 @@ class _Completions:
             )
         message = SimpleNamespace(content=content, reasoning=out.get("reasoning"))
         choice = SimpleNamespace(message=message, finish_reason=out.get("finish_reason", "stop"))
-        return SimpleNamespace(choices=[choice], usage=usage_obj, model=request["model"])
+        return SimpleNamespace(choices=[choice], usage=usage_obj, model=request["model"], provider=out.get("provider"))
 
 
 class MockAsyncOpenAI:

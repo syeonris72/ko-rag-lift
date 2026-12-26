@@ -7,6 +7,9 @@
 #     openrouter_reasoning  OpenRouter: reasoning={"enabled": false}
 #     no_think_suffix    마지막 user 메시지 끝에 " /no_think" 추가 (위 둘이 안 될 때의 대안, 로그에 기록됨)
 #     none               thinking 모드 없는 모델 (Gemma 3)
+# - provider: OpenRouter 제공자 고정 (결정 006). 요청 본문의 provider 로 그대로 보냄 (openrouter 백엔드만)
+#     order: 쓸 제공자, quantizations: 허용 양자화, allow_fallbacks: false 면 다른 제공자로 넘어가지 않음
+#     없으면 OpenRouter 가 요청마다 제공자를 고름
 #
 # OpenRouter 제공 여부 · 지원 파라미터 확인: 2026-12-15, https://openrouter.ai/api/v1/models
 #   qwen/qwen3-14b  제공, reasoning 파라미터 지원
@@ -15,6 +18,9 @@
 # 2026-12-19 다시 확인 (결정 004)
 #   qwen/qwen3-8b   2026-11-08 이후 제공자 없음 → qwen/qwen3-32b 로 교체
 #   qwen/qwen3-32b  제공 (DeepInfra · Tenstorrent · SiliconFlow), 세 제공자 모두 reasoning 파라미터 지원
+# 2026-12-26 제공자 고정 (결정 006, 사용자 선택)
+#   qwen3-32b · qwen3-14b → DeepInfra fp8, 다른 제공자로 넘어가지 않음
+#   gemma3-12b 는 아직 고정 안 함 → 스모크 테스트 때 제공자 확인 후 결정
 
 backends:
   openrouter:
@@ -37,11 +43,19 @@ models:
     name: qwen/qwen3-32b
     tokenizer: Qwen/Qwen3-32B
     thinking_control: openrouter_reasoning
+    provider:
+      order: [deepinfra]
+      quantizations: [fp8]
+      allow_fallbacks: false
   qwen3-14b:
     backend: openrouter
     name: qwen/qwen3-14b
     tokenizer: Qwen/Qwen3-14B
     thinking_control: openrouter_reasoning
+    provider:
+      order: [deepinfra]
+      quantizations: [fp8]
+      allow_fallbacks: false
   gemma3-12b:
     backend: openrouter
     name: google/gemma-3-12b-it

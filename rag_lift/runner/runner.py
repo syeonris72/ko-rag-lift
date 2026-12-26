@@ -20,7 +20,7 @@ import json
 import subprocess
 import time
 import traceback
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -140,7 +140,8 @@ class ExperimentRunner:
         models = {}
         for m in self.cfg.models:
             spec = self.factory.config.model(m)
-            models[m] = {"name": spec.name, "backend": spec.backend, "thinking_control": spec.thinking_control}
+            models[m] = {"name": spec.name, "backend": spec.backend, "thinking_control": spec.thinking_control,
+                         "provider": spec.provider}
         return {
             "experiment": self.cfg.name,
             "mode": self.mode,
@@ -197,6 +198,11 @@ class ExperimentRunner:
     def done_keys(self) -> set[str]:
         return {r["run_key"] for r in read_jsonl(self.out / RESULTS) if "run_key" in r}
 
+    def budget_for(self, model: str) -> BudgetConfig:
+        """그 모델의 S1-B · S2-B 예산. 실험 설정 budget_output 에 있으면 출력 상한만 바꿈 (결정 007)."""
+        total = self.cfg.budget_output.get(model)
+        return self.budget if total is None else replace(self.budget, total_output=int(total))
+
     # ------------------------------------------------------------------ 실행
     async def _one(self, spec: RunSpec) -> dict:
         ctx = Ctx(
@@ -206,7 +212,7 @@ class ExperimentRunner:
             run=Run(self.items[spec.qid], spec.noise, rep=spec.rep),
             structure=spec.structure,
             limits=self.limits,
-            budget=self.budget,
+            budget=self.budget_for(spec.model),
         )
         t0 = time.perf_counter()
         res = await run_structure(ctx)
