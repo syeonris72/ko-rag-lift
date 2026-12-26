@@ -4,6 +4,7 @@
 - 토큰 수: 응답 usage 우선, 없으면 토크나이저로 계산 (token_source 로 표시)
 - 재시도: 네트워크 · 타임아웃 · 429 · 5xx 오류 최대 max_retries 회, 지수 대기. 시도마다 로그 1줄
 - 동시 요청: 백엔드별 asyncio 세마포어 (기본 8)
+- 제공자 고정: models.yaml 의 provider 를 OpenRouter 요청 본문에 넣고, 실제로 응답한 제공자를 기록 (결정 006)
 """
 from __future__ import annotations
 
@@ -18,7 +19,13 @@ from typing import Any, Callable
 import openai
 
 from .calllog import CallLogger
-from .config import ModelsConfig, ModelSpec, apply_no_think_suffix, thinking_request_options
+from .config import (
+    ModelsConfig,
+    ModelSpec,
+    apply_no_think_suffix,
+    provider_request_options,
+    thinking_request_options,
+)
 from .tokens import TokenCounter
 
 RETRYABLE_ERRORS: tuple[type[Exception], ...] = (
@@ -66,6 +73,7 @@ class ChatResult:
     backend: str
     thinking_enabled: bool = False  # 이 호출에서 thinking 을 켰는지 (S1-B · S2-B)
     thinking_text: str = ""         # <think> 블록 또는 reasoning 필드 내용
+    served_provider: str | None = None  # 실제로 응답한 제공자 (OpenRouter 응답의 provider, 없으면 None)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -99,7 +107,10 @@ class LLMClient:
     ) -> ChatResult:
         """thinking=False 가 기본 (설계서 3.3). True 는 S1-B · S2-B 처럼 예산을 맞춘 구조에서만."""
         sent_messages = apply_no_think_suffix(self.spec, messages, enabled=thinking)
-        extra_body = thinking_request_options(self.spec, enabled=thinking, budget=thinking_budget)
+        extra_body = {
+            **thinking_request_options(self.spec, enabled=thinking, budget=thinking_budget),
+            **provider_request_options(self.spec),
+        }
         request = {
             "model": self.spec.name,
             "messages": sent_messages,
@@ -172,6 +183,7 @@ class LLMClient:
             backend=self.spec.backend,
             thinking_enabled=thinking,
             thinking_text=thought,
+            served_provider=getattr(resp, "provider", None),
         )
 
     def _log(self, run_key, step, request, attempt, latency, *, result=None, error=None, log_extra=None,
@@ -185,6 +197,7 @@ class LLMClient:
             "prompt_version": self.prompt_version,
             "thinking_control": self.spec.thinking_control,
             "thinking_enabled": thinking,
+            "provider_pin": self.spec.provider,
             "attempt": attempt,
             "ok": error is None,
             "latency_s": round(latency, 4),
@@ -199,6 +212,7 @@ class LLMClient:
                 reasoning_tokens=result.reasoning_tokens,
                 thinking_leak=result.thinking_leak,
                 finish_reason=result.finish_reason,
+                served_provider=result.served_provider,
                 response=result.text,
                 response_raw=result.raw_text,
             )

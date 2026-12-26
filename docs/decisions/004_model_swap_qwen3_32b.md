@@ -40,4 +40,5 @@
 ## 남은 확인
 
 - **제공자 고정 여부**: OpenRouter 가 요청마다 다른 제공자로 보낼 수 있음. Qwen3 14B 는 NextBit(int4) · DeepInfra(fp8) 처럼 양자화가 달라 결과가 흔들릴 수 있음 → 파일럿 전 제공자 고정(`provider.order`, `allow_fallbacks: false`) 검토
+  - → [결정 006](006_provider_pinning.md)에서 Qwen3 두 모델을 DeepInfra fp8 로 고정 (2026-12-26)
 - **토크나이저**: `Qwen/Qwen3-32B` 는 usage 가 없을 때만 씀 (Qwen3 계열 토크나이저 공통)
