@@ -330,11 +330,11 @@ def test_strip_think_unbalanced(raw, text, thought):
 PIN = {"order": ["deepinfra"], "quantizations": ["fp8"], "allow_fallbacks": False}
 
 
-def test_models_yaml_pins_qwen3_to_deepinfra():
+def test_models_yaml_pins_openrouter_models_to_deepinfra():
     cfg = load_models_config(ROOT / "configs" / "models.yaml")
     for alias in ("qwen3-32b", "qwen3-14b"):
         assert cfg.model(alias).provider == PIN
-    assert cfg.model("gemma3-12b").provider is None
+    assert cfg.model("gemma3-12b").provider == {**PIN, "quantizations": ["bf16"]}
     assert cfg.model("qwen3-4b-vllm").provider is None
 
 
