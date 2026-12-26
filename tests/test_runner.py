@@ -288,3 +288,47 @@ def test_mock_run_feeds_scoring(tmp_path):
     assert set(lf["structure"]) == {"S0", "S2", "S3", "S1-B", "S2-B"}
     assert set(lf[lf.model == "gemma"]["structure"]) == {"S0", "S2", "S3"}
     assert (out / "analysis" / "report.md").exists()
+
+
+# ------------------------------------------------------------------ 제공자 고정 (결정 006)
+PIN = {"order": ["deepinfra"], "quantizations": ["fp8"], "allow_fallbacks": False}
+
+
+def _models_with_pin(pin):
+    qwen = {"backend": "openrouter", "name": "qwen/qwen3-14b", "thinking_control": "openrouter_reasoning"}
+    if pin is not None:
+        qwen["provider"] = pin
+    return parse_models_config({
+        "backends": {"openrouter": {"base_url": "https://openrouter.ai/api/v1", "api_key_env": "X"}},
+        "defaults": {"concurrency": 4, "max_retries": 0, "retry_base_s": 0.0},
+        "models": {"qwen-a": qwen,
+                   "gemma": {"backend": "openrouter", "name": "google/gemma-3-12b-it", "thinking_control": "none"}},
+    })
+
+
+def test_served_provider_recorded_per_run(tmp_path):
+    base = PromptAwareResponder(PROMPTS)
+
+    def responder(req):
+        out = base(req)
+        out = {"content": out} if isinstance(out, str) else dict(out)
+        out["provider"] = "DeepInfra" if req["model"].startswith("qwen/") else "Google"
+        return out
+
+    runner, mock, out = make_runner(tmp_path, responder=responder, models=_models_with_pin(PIN))
+    asyncio.run(runner.run())
+    recs = read_jsonl(out / RESULTS)
+    assert all(r["served_providers"] == (["DeepInfra"] if r["model"] == "qwen-a" else ["Google"]) for r in recs)
+    qwen_reqs = [r for r in mock.requests if r["model"] == "qwen/qwen3-14b"]
+    assert qwen_reqs and all(r["extra_body"]["provider"] == PIN for r in qwen_reqs)
+    assert all("provider" not in r.get("extra_body", {}) for r in mock.requests if r["model"].startswith("google/"))
+    man = json.loads((out / MANIFEST).read_text(encoding="utf-8"))
+    assert man["models"]["qwen-a"]["provider"] == PIN and man["models"]["gemma"]["provider"] is None
+
+
+def test_provider_change_blocks_mixing(tmp_path):
+    first, *_ = make_runner(tmp_path, models=_models_with_pin(None))
+    asyncio.run(first.run(max_runs=3))
+    pinned, *_ = make_runner(tmp_path, models=_models_with_pin(PIN))
+    with pytest.raises(ManifestMismatch, match="models.qwen-a"):
+        asyncio.run(pinned.run())

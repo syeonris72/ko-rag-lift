@@ -324,3 +324,59 @@ def test_thinking_on_rejected_for_models_without_thinking():
 ])
 def test_strip_think_unbalanced(raw, text, thought):
     assert strip_think(raw) == (text, thought)
+
+
+# ---------------------------------------------------------------- 제공자 고정 (결정 006)
+PIN = {"order": ["deepinfra"], "quantizations": ["fp8"], "allow_fallbacks": False}
+
+
+def test_models_yaml_pins_qwen3_to_deepinfra():
+    cfg = load_models_config(ROOT / "configs" / "models.yaml")
+    for alias in ("qwen3-32b", "qwen3-14b"):
+        assert cfg.model(alias).provider == PIN
+    assert cfg.model("gemma3-12b").provider is None
+    assert cfg.model("qwen3-4b-vllm").provider is None
+
+
+def test_provider_sent_in_request_with_thinking_options():
+    mock = MockAsyncOpenAI(lambda r: {"content": "정답: A", "provider": "DeepInfra"})
+    cfg = make_config(pinned={"backend": "openrouter", "name": "qwen/qwen3-14b",
+                              "thinking_control": "openrouter_reasoning", "provider": PIN})
+    client = LLMFactory(cfg, CallLogger(None), openai_client_factory=lambda b: mock).get("pinned")
+    res = run(client.chat(MSGS, temperature=0.1, max_tokens=64, step="t", run_key="k"))
+    extra = mock.requests[0]["extra_body"]
+    assert extra["provider"] == PIN
+    assert extra["reasoning"] == {"enabled": False}
+    assert res.served_provider == "DeepInfra"
+
+
+def test_no_provider_key_when_not_pinned():
+    mock = MockAsyncOpenAI()
+    client = make_factory(mock).get("or-qwen")
+    res = run(client.chat(MSGS, temperature=0.1, max_tokens=64, step="t", run_key="k"))
+    assert "provider" not in mock.requests[0]["extra_body"]
+    assert res.served_provider is None
+
+
+def test_served_provider_and_pin_in_call_log(tmp_path):
+    mock = MockAsyncOpenAI(lambda r: {"content": "정답: A", "provider": "DeepInfra"})
+    cfg = make_config(pinned={"backend": "openrouter", "name": "qwen/qwen3-14b",
+                              "thinking_control": "openrouter_reasoning", "provider": PIN})
+    log = tmp_path / "calls.jsonl"
+    client = LLMFactory(cfg, CallLogger(log), openai_client_factory=lambda b: mock).get("pinned")
+    run(client.chat(MSGS, temperature=0.1, max_tokens=64, step="t", run_key="k"))
+    rec = read_calls(log)[0]
+    assert rec["served_provider"] == "DeepInfra"
+    assert rec["provider_pin"] == PIN
+
+
+@pytest.mark.parametrize("bad", [{}, {"orders": ["deepinfra"]}, ["deepinfra"]])
+def test_invalid_provider_rejected(bad):
+    with pytest.raises(ValueError):
+        make_config(bad_pin={"backend": "openrouter", "name": "x/y", "provider": bad})
+
+
+def test_provider_only_for_openrouter_backend():
+    with pytest.raises(ValueError):
+        make_config(vllm_pin={"backend": "vllm", "name": "Qwen/Qwen3-4B", "thinking_control": "chat_template",
+                              "provider": PIN})

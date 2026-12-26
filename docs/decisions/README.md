@@ -10,3 +10,4 @@
 | [003](003_structure_details.md) | 구조 구현 세부 | S2 검색 최대 3회 · 호출 2~4회, 다중 검색 근거 16,000자 상한, S1-B · S2-B 는 thinking 켜고 출력 2,000 토큰, 프롬프트 v1 고정 | 제안 |
 | [004](004_model_swap_qwen3_32b.md) | OpenRouter 모델 교체 | 제공 중단된 Qwen3 8B 대신 Qwen3 32B | 결정 |
 | [005](005_runner_scoring.md) | 실행기 · 채점 | S0 는 한 번, 나머지 구조는 잡음 3단계 모두, 기본 모의 모델 · 이어서 실행, lift 는 문항 bootstrap 10,000회 95% CI, 가설별 표 | 제안 |
+| [006](006_provider_pinning.md) | OpenRouter 제공자 고정 | Qwen3 14B · 32B 를 DeepInfra fp8 로 고정, 다른 제공자로 넘어가지 않음 | 결정 |

@@ -9,6 +9,9 @@ from typing import Any
 import yaml
 
 THINKING_CONTROLS = ("chat_template", "openrouter_reasoning", "no_think_suffix", "none")
+# OpenRouter 제공자 라우팅 설정에서 받는 키 (https://openrouter.ai/docs 의 provider routing)
+PROVIDER_KEYS = ("order", "only", "ignore", "allow_fallbacks", "quantizations", "require_parameters",
+                 "data_collection", "sort")
 NO_THINK_SUFFIX = " /no_think"
 
 
@@ -43,10 +46,18 @@ class ModelSpec:
     name: str                  # 백엔드에 보내는 모델 이름
     tokenizer: str | None = None
     thinking_control: str = "none"
+    # OpenRouter 제공자 고정 (결정 006). 요청 본문의 provider 로 그대로 보냄. None 이면 OpenRouter 가 고름
+    provider: dict[str, Any] | None = field(default=None, hash=False)
 
     def __post_init__(self):
         if self.thinking_control not in THINKING_CONTROLS:
             raise ValueError(f"{self.alias}: thinking_control={self.thinking_control!r} (허용: {THINKING_CONTROLS})")
+        if self.provider is not None:
+            if not isinstance(self.provider, dict) or not self.provider:
+                raise ValueError(f"{self.alias}: provider 는 비어 있지 않은 표(dict)여야 함")
+            unknown = sorted(set(self.provider) - set(PROVIDER_KEYS))
+            if unknown:
+                raise ValueError(f"{self.alias}: provider 에 모르는 키 {unknown} (허용: {PROVIDER_KEYS})")
 
 
 @dataclass(frozen=True)
@@ -78,6 +89,8 @@ def parse_models_config(raw: dict[str, Any]) -> ModelsConfig:
     for m in models.values():
         if m.backend not in backends:
             raise ValueError(f"{m.alias}: 정의되지 않은 backend '{m.backend}'")
+        if m.provider is not None and m.backend != "openrouter":
+            raise ValueError(f"{m.alias}: provider 고정은 openrouter 백엔드에서만 씀 (지금 '{m.backend}')")
     defaults = LLMDefaults(**raw.get("defaults", {}))
     return ModelsConfig(backends=backends, models=models, defaults=defaults)
 
@@ -110,6 +123,11 @@ def thinking_request_options(
             opts["max_tokens"] = int(budget)
         return {"reasoning": opts}
     return {}
+
+
+def provider_request_options(spec: ModelSpec) -> dict[str, Any]:
+    """OpenRouter 제공자 고정용 extra_body. provider 가 없으면 빈 dict."""
+    return {"provider": dict(spec.provider)} if spec.provider else {}
 
 
 def apply_no_think_suffix(spec: ModelSpec, messages: list[dict], enabled: bool = False) -> list[dict]:
