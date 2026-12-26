@@ -20,7 +20,7 @@
 #   qwen/qwen3-32b  제공 (DeepInfra · Tenstorrent · SiliconFlow), 세 제공자 모두 reasoning 파라미터 지원
 # 2026-12-26 제공자 고정 (결정 006, 사용자 선택)
 #   qwen3-32b · qwen3-14b → DeepInfra fp8, 다른 제공자로 넘어가지 않음
-#   gemma3-12b 는 아직 고정 안 함 → 스모크 테스트 때 제공자 확인 후 결정
+#   gemma3-12b → DeepInfra bf16 (스모크 111회 중 2회가 NextBit int4 로 가서 고정)
 
 backends:
   openrouter:
@@ -61,6 +61,10 @@ models:
     name: google/gemma-3-12b-it
     tokenizer: google/gemma-3-12b-it
     thinking_control: none
+    provider:
+      order: [deepinfra]
+      quantizations: [bf16]
+      allow_fallbacks: false
   qwen3-4b-vllm:
     backend: vllm
     name: Qwen/Qwen3-4B
