@@ -33,7 +33,7 @@ async def run_s1b(ctx: Ctx):
     pool = BudgetPool(ctx.budget.total_output, ctx.budget.answer_reserve)
     ans, _ = await ctx.ask(
         "s1b_answer", text, parse_answer,
-        temperature=T_ANSWER, max_tokens=pool.total, thinking=True, budget_pool=pool,
+        temperature=T_ANSWER, max_tokens=ctx.limits.answer, thinking=True, budget_pool=pool,
     )
     ctx.result.budget = pool.to_dict()
     return ctx.finish(ans)

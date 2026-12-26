@@ -198,6 +198,17 @@ def test_retry_gives_up_after_max(tmp_path):
     assert len(logger.records) == 4 and not any(r["ok"] for r in logger.records)
 
 
+def test_empty_response_is_retried_and_logged():
+    outs = [None, "정답: A"]
+    logger = CallLogger(None)
+    client = make_factory(MockAsyncOpenAI(lambda r: outs.pop(0)), logger).get("or-qwen")
+    client.sleep = no_sleep
+    res = run(client.chat(MSGS, temperature=0, max_tokens=8, step="s", run_key="k"))
+    assert res.text == "정답: A" and res.attempts == 2
+    assert [r["ok"] for r in logger.records] == [False, True]
+    assert logger.records[0]["error_type"] == "EmptyResponseError" and "502" in logger.records[0]["error"]
+
+
 def test_retry_backoff_is_exponential():
     delays = []
 
