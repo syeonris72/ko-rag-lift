@@ -288,3 +288,43 @@ def test_mock_run_feeds_scoring(tmp_path):
     assert set(lf["structure"]) == {"S0", "S2", "S3", "S1-B", "S2-B"}
     assert set(lf[lf.model == "gemma"]["structure"]) == {"S0", "S2", "S3"}
     assert (out / "analysis" / "report.md").exists()
+
+
+# ------------------------------------------------------------------ 모델별 예산 (결정 007)
+def test_budget_output_per_model(tmp_path):
+    cfg = parse_experiment_config({**CFG_RAW, "budget_output": {"qwen-a": 1200}})
+    runner, _, out = make_runner(tmp_path, cfg=cfg)
+    assert runner.budget_for("qwen-a").total_output == 1200
+    assert runner.budget_for("gemma").total_output == 2000
+    asyncio.run(runner.run())
+    budgeted = [r for r in read_jsonl(out / RESULTS) if r["structure"] in ("S1-B", "S2-B")]
+    assert budgeted and all(r["budget"]["total"] == 1200 and r["budget"]["used"] <= 1200 for r in budgeted)
+
+
+@pytest.mark.parametrize("bad", [0, -5, 1.5, "1200", True])
+def test_budget_output_must_be_positive_int(bad):
+    with pytest.raises(ValueError):
+        parse_experiment_config({**CFG_RAW, "budget_output": {"qwen-a": bad}})
+
+
+def test_budget_output_change_blocks_mixing(tmp_path):
+    first, *_ = make_runner(tmp_path)
+    asyncio.run(first.run(max_runs=3))
+    other, *_ = make_runner(tmp_path, cfg=parse_experiment_config({**CFG_RAW, "budget_output": {"qwen-a": 1200}}))
+    with pytest.raises(ManifestMismatch):
+        asyncio.run(other.run())
+
+
+def test_s3_mean_output_and_budget_values():
+    from rag_lift.analysis.budget import budget_output_from_s3, s3_mean_output
+    recs = [
+        {"model": "a", "structure": "S3", "noise": "N1", "completion_tokens": 1000},
+        {"model": "a", "structure": "S3", "noise": "N1", "completion_tokens": 1203},
+        {"model": "a", "structure": "S3", "noise": "N2", "completion_tokens": 3000},
+        {"model": "a", "structure": "S1", "noise": "N1", "completion_tokens": 50},
+        {"model": "g", "structure": "S3", "noise": "N1", "completion_tokens": 800},
+    ]
+    st = s3_mean_output(recs, noise="N1")
+    assert st == {"a": {"mean": 1101.5, "n": 2}, "g": {"mean": 800.0, "n": 1}}
+    assert budget_output_from_s3(st, ["a"]) == {"a": 1110}
+    assert s3_mean_output(recs)["a"]["n"] == 3
