@@ -108,6 +108,7 @@ class StructureResult:
     evidence_dropped: list[str] = field(default_factory=list)   # 총량 상한으로 빠진 조각 pid
     steps: list[dict] = field(default_factory=list)             # 단계별 출력 요약
     budget: dict | None = None
+    served_providers: list[str] = field(default_factory=list)  # 호출마다 실제로 응답한 제공자 (중복 없이, 결정 006)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -236,6 +237,9 @@ class Ctx:
         res.completion_tokens += ct
         res.reasoning_tokens += int(getattr(r, "reasoning_tokens", 0) or 0)
         res.thinking_leaks += int(bool(getattr(r, "thinking_leak", False)))
+        served = getattr(r, "served_provider", None)
+        if served and served not in res.served_providers:
+            res.served_providers.append(served)
         if pool is not None:
             pool.spend(ct)
 

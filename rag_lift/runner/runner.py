@@ -140,7 +140,8 @@ class ExperimentRunner:
         models = {}
         for m in self.cfg.models:
             spec = self.factory.config.model(m)
-            models[m] = {"name": spec.name, "backend": spec.backend, "thinking_control": spec.thinking_control}
+            models[m] = {"name": spec.name, "backend": spec.backend, "thinking_control": spec.thinking_control,
+                         "provider": spec.provider}
         return {
             "experiment": self.cfg.name,
             "mode": self.mode,
