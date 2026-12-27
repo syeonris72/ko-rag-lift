@@ -275,3 +275,4 @@ def test_measure_recovers_known_rate():
 
 def test_free_v1_matches_frozen_manifest():
     PromptSet.load("free_v1").check_frozen()
+    FREE.check_frozen()
