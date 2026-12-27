@@ -16,6 +16,7 @@
 |---|---|
 | GPU | L40S 48GB × 1, Secure Cloud, On-Demand |
 | Container Image · Start Command | `vllm_command.py` 출력 그대로 |
+| CUDA 버전 | 13.2 이상 (vLLM v0.36.0 이미지 요구) |
 | Container Disk / Volume | 20GB / 100GB, 마운트 `/workspace` |
 | Expose HTTP Ports | 8000 |
 | 환경변수 | `VLLM_API_KEY`, `HF_TOKEN` (RunPod Secrets 사용), `HF_HOME=/workspace/hf` |
@@ -33,9 +34,11 @@ Qwen3 4B → Qwen3 14B → Gemma 3 12B 순서입니다. 서버에는 한 번에 
 ```
 
 - 두 명령 모두 모델 이름 · 문맥 길이 · 인증을 먼저 확인하고, 맞지 않으면 요청을 보내지 않고 멈춤
-- HTTP 502 는 보통 모델을 불러오는 중. Pod 로그에서 확인
+- HTTP 502 는 보통 모델을 불러오는 중, 404 는 컨테이너가 바뀌는 중. Pod 로그에서 확인
 - RunPod 프록시는 100초가 넘는 응답을 끊음(524). 자주 나오면 설정의 `concurrency` 를 낮춤
-- 다음 모델: Pod 의 Edit 에서 Start Command 만 바꾸고 재시작
+- 다음 모델: Pod 의 Edit 에서 Start Command 를 바꾸면 다시 시작됨. Gemma 로 바꿀 때는 `HF_TOKEN` 이 그대로 있는지 확인
+
+- 자동 정지 시각을 걸어 두면 PC 가 꺼져도 GPU 요금이 멈춤. 정지 뒤에도 볼륨 요금은 나가므로 삭제는 따로 해야 함
 
 ## 4. 마무리 (과금 종료)
 

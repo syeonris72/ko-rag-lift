@@ -61,8 +61,8 @@ def main() -> None:
                 g = P["gpu"]
                 tin, tout = g["throughput"][name]
                 h = (i / tin + o / tout) / 3600
-                a = h + g["setup_hours_per_model"][0] + g["measure_hours_per_model"][0]
-                b = h * g["slow_factor"] + g["setup_hours_per_model"][1] + g["measure_hours_per_model"][1]
+                a = h * g["run_factor"][0] + g["setup_hours_per_model"][0] + g["measure_hours_per_model"][0]
+                b = h * g["run_factor"][1] + g["setup_hours_per_model"][1] + g["measure_hours_per_model"][1]
                 lo, hi = lo + a * g["usd_per_hour"], hi + b * g["usd_per_hour"]
                 cost = f"{a:.2f}~{b:.2f}시간, ${a * g['usd_per_hour']:.2f}~{b * g['usd_per_hour']:.2f}"
             else:
