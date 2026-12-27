@@ -258,3 +258,7 @@ def test_measure_recovers_known_rate():
     assert pre["input_tok_s"] == pytest.approx(20000, rel=0.25)
     assert dec["output_tok_s"] == pytest.approx(2000, rel=0.25)
     assert np.isfinite(pre["ttft_p50_s"])
+
+
+def test_free_v1_matches_frozen_manifest():
+    FREE.check_frozen()
