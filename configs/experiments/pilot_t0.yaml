@@ -1,0 +1,33 @@
+# GPU 파일럿 T0: KCL 30문항, vLLM 동일 서빙 (결정 009, 이슈 #18 · #19). 절차: docs/runpod.md
+# 모의 실행: python scripts/run_experiment.py configs/experiments/pilot_t0.yaml           (비용 없음)
+# 실제 실행: 서버에 띄운 모델 하나씩 --live --models qwen3-4b-vllm                          (GPU 대여 비용)
+name: pilot_t0
+dataset: kcl_mcqa
+items_path: data/processed/kcl_mcqa_items.jsonl
+index_dir: data/index/kcl_bge-m3
+prompt_version: v1
+models_config: configs/models.yaml
+models: [qwen3-4b-vllm, qwen3-14b-vllm, gemma3-12b-vllm]
+model_meta:
+  qwen3-4b-vllm: {family: qwen3, size_b: 4}
+  qwen3-14b-vllm: {family: qwen3, size_b: 14}
+  gemma3-12b-vllm: {family: gemma3, size_b: 12}
+conditions:
+  S0: [none]
+  S1: [N1]
+  S2: [N1]
+  S3: [N1]
+  S3-R: [N1]           # 수정 S3 (결정 009)
+reps: 1
+items:
+  sample: 30
+  seed: 20261213
+noise:
+  k_final: 8
+  n_distractors: 5
+  max_chars: 12000
+  n2_cap_mode: base_only
+reranker: false
+concurrency: 16
+max_inflight_runs: 32
+max_consecutive_errors: 10

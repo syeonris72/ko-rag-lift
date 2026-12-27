@@ -2,6 +2,7 @@
 
 - 객관식: 모델 답 기호 == 정답 기호 (구조 단계에서 이미 계산한 correct 를 다시 확인)
 - 답 없음(형식 실패가 재시도 후에도 남음) = 오답 (결정 003 5절)
+- 서술형(answer_type=free): 채점 모델 점수(0~2) ÷ 2 를 correct 로 씀 → lift 는 0~1 척도. 점수가 없으면 오류
 - 반복(rep)이 여러 번이면 문항 점수 = 반복 평균 → 분석의 단위는 문항
 """
 from __future__ import annotations
@@ -14,6 +15,7 @@ import pandas as pd
 
 KEYS = ["dataset", "model", "structure", "noise", "qid"]
 COND = ["model", "structure", "noise"]
+MAX_SCORE = 2          # 서술형 채점 만점
 
 
 def load_results(run_dir: str | Path) -> tuple[list[dict], dict]:
@@ -37,8 +39,24 @@ def load_results(run_dir: str | Path) -> tuple[list[dict], dict]:
     return list(recs.values()), manifest
 
 
-def to_frame(records: Iterable[dict]) -> pd.DataFrame:
-    """실행 1건 = 1행."""
+def is_free(rec: dict) -> bool:
+    return rec.get("answer_type", "mcqa") == "free"
+
+
+def _correct(r: dict, judge: dict[str, int]) -> float:
+    ans, gold = r.get("answer"), r.get("gold_answer")
+    if not is_free(r):
+        return int(ans is not None and gold is not None and ans == gold)
+    if ans is None:
+        return 0.0          # 답 없음 = 0점 (채점 모델에 보내지 않음)
+    if r["run_key"] not in judge:
+        raise ValueError(f"채점 점수 없음: {r['run_key']} → scripts/judge_run.py 로 먼저 채점할 것")
+    return judge[r["run_key"]] / MAX_SCORE
+
+
+def to_frame(records: Iterable[dict], judge: dict[str, int] | None = None) -> pd.DataFrame:
+    """실행 1건 = 1행. judge: 서술형 run_key → 0~2점."""
+    judge = judge or {}
     rows = []
     for r in records:
         ans, gold = r.get("answer"), r.get("gold_answer")
@@ -52,7 +70,7 @@ def to_frame(records: Iterable[dict]) -> pd.DataFrame:
             "rep": int(r.get("rep", 1)),
             "answer": ans,
             "gold_answer": gold,
-            "correct": int(ans is not None and gold is not None and ans == gold),
+            "correct": _correct(r, judge),
             "answered": int(ans is not None),
             "format_failed": int(bool(r.get("format_failures"))),
             "format_unrecovered": int(bool(r.get("format_unrecovered"))),

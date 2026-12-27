@@ -1,0 +1,33 @@
+# 2차 파일럿 (D): Allganize 공공 도메인 서술형, OpenRouter 3모델 (결정 009)
+# 모의 실행: python scripts/run_experiment.py configs/experiments/pilot2_allganize.yaml          (비용 없음)
+# 실제 실행: --live (프롬프트 free_v1 고정 뒤에만 가능, API 비용 발생) → 채점은 scripts/judge_run.py
+name: pilot2_allganize
+dataset: allganize_public
+items_path: data/processed/allganize_public_items.jsonl
+index_dir: data/index/allganize_public_bge-m3
+prompt_version: free_v1
+models_config: configs/models.yaml
+models: [qwen3-14b, qwen3-32b, gemma3-12b]
+model_meta:
+  qwen3-14b: {family: qwen3, size_b: 14}
+  qwen3-32b: {family: qwen3, size_b: 32}
+  gemma3-12b: {family: gemma3, size_b: 12}
+conditions:
+  S0: [none]
+  S1: [N0, N1]
+  S2: [N0, N1]
+  S3: [N0, N1]
+  S3-R: [N0, N1]       # 수정 S3 (결정 009)
+reps: 1
+items:
+  sample: null
+  seed: 20261227
+noise:
+  k_final: 8
+  max_chars: 12000
+  n0_fill: adjacent    # 정답 쪽 + 같은 원문의 가까운 쪽 (설계서 3.4)
+step_limits:
+  verify: 512          # 서술형은 고친 답을 문장으로 쓰므로 256 에서 늘림
+reranker: false
+max_inflight_runs: 16
+max_consecutive_errors: 20

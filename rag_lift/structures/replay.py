@@ -10,10 +10,9 @@ from dataclasses import dataclass
 
 from ..retrieval.index import Hit
 from .base import Ctx, EvidencePool
-from .multi import chosen_drafts_text, synth_and_verify
+from .multi import KEEP_MAX_CHARS, chosen_drafts_text, fill_evidence, synth_and_verify
 
 REPLAY_STRUCTURE = "S3-KEEP"
-KEEP_MAX_CHARS = 12000      # S1 의 문맥 상한(NoiseConfig.max_chars)과 같음
 
 
 class ReplaySourceError(ValueError):
@@ -68,18 +67,7 @@ def keep_evidence(state: ReplayState, max_chars: int = KEEP_MAX_CHARS) -> list:
 
     넘치는 조각은 건너뛰고 다음 조각을 봄. 선택된 근거만으로 이미 넘으면 더하지 않음.
     """
-    kept = {h.pid for h in state.shown}
-    total = sum(len(h.text) for h in state.shown)
-    by_pid = {h.pid: h for h in state.pool.hits}
-    for rank in range(max((len(r) for r in state.rounds), default=0)):
-        for pids in state.rounds:
-            if rank >= len(pids) or pids[rank] in kept:
-                continue
-            n = len(by_pid[pids[rank]].text)
-            if total + n <= max_chars:
-                kept.add(pids[rank])
-                total += n
-    return [h for h in state.pool.hits if h.pid in kept]
+    return fill_evidence(state.pool, state.rounds, state.shown, max_chars)
 
 
 def original_synth_prompt(state: ReplayState, prompts, question: str) -> str:

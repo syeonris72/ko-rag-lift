@@ -160,7 +160,8 @@ class ExperimentRunner:
     _MUST_MATCH = ("mode", "config_fingerprint", "prompt_fingerprint", "item_qids_sha1", "limits", "budget")
 
     def prepare(self) -> None:
-        if self.check_prompts:
+        # 실제 실행은 고정본만. 모의 실행은 고정 전(MANIFEST 없음) 프롬프트도 점검할 수 있게 함
+        if self.check_prompts and not (self.mode == "mock" and self.prompts.frozen_manifest() is None):
             self.prompts.check_frozen()
         self.out.mkdir(parents=True, exist_ok=True)
         path = self.out / MANIFEST

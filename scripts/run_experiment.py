@@ -32,6 +32,7 @@ from rag_lift.runner import (  # noqa: E402
     CALLS, ExperimentRunner, PromptAwareResponder, RunAborted, load_experiment_config,
 )
 from rag_lift.structures import PromptSet  # noqa: E402
+from rag_lift.structures.base import StepLimits  # noqa: E402
 
 
 def build_context_builder(cfg, device: str):
@@ -43,6 +44,22 @@ def build_context_builder(cfg, device: str):
     return ContextBuilder(Retriever(index, STEncoder(EMBED_MODEL, device=device), reranker), cfg.noise)
 
 
+def check_vllm_servers(models_cfg, aliases: list[str]) -> None:
+    """vLLM 모델이면 서버가 그 모델을 띄웠는지 · 문맥 길이 · 인증을 실행 전에 확인 (생성 호출 없음)."""
+    from rag_lift.llm.serving import ServerCheckError, check_server
+
+    vllm = [a for a in aliases if models_cfg.model(a).backend == "vllm"]
+    if len(vllm) > 1:
+        sys.exit(f"vLLM 서버는 한 번에 모델 하나만 띄움 → --models 로 하나만 고를 것: {vllm}")
+    for a in vllm:
+        b = models_cfg.backend_of(a)
+        try:
+            info = check_server(b.resolve_base_url(), b.resolve_api_key(), models_cfg.model(a).name)
+        except ServerCheckError as e:
+            sys.exit(f"vLLM 서버 확인 실패: {e}")
+        print(f"vLLM 서버 확인: {info}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="ko-rag-lift 실험 실행기")
     ap.add_argument("config", help="configs/experiments/*.yaml")
@@ -52,6 +69,7 @@ def main() -> None:
     ap.add_argument("--max-runs", type=int, default=None, help="이번 실행에서 최대 n건만 (나눠 돌리기)")
     ap.add_argument("--plan-only", action="store_true", help="실행 목록만 출력")
     ap.add_argument("--name", default=None, help="출력 폴더 이름 (기본: 설정 name, 모의 모델이면 뒤에 -mock)")
+    ap.add_argument("--mock-accuracy", type=float, default=None, help="모의 모델이 정답을 고를 비율 (채점 경로 점검용)")
     ap.add_argument("--device", default="cpu", help="검색 임베딩 장치")
     args = ap.parse_args()
 
@@ -66,7 +84,10 @@ def main() -> None:
     out_dir = ROOT / "outputs" / "runs" / name
 
     prompts = PromptSet.load(cfg.prompt_version)
-    prompts.check_frozen()
+    if mode == "mock" and prompts.frozen_manifest() is None:
+        print(f"주의: 프롬프트 {prompts.version} 은 아직 고정 전 (모의 실행만 가능, scripts/freeze_prompts.py)")
+    else:
+        prompts.check_frozen()
     items = cfg.items.apply(active_items(read_jsonl(ROOT / cfg.items_path)))
     models_cfg = load_models_config(ROOT / cfg.models_config)
 
@@ -74,14 +95,20 @@ def main() -> None:
         from dotenv import load_dotenv
 
         load_dotenv(ROOT / ".env")
-        factory = LLMFactory(models_cfg, CallLogger(out_dir / CALLS), prompt_version=prompts.version)
-    else:
-        mock = MockAsyncOpenAI(PromptAwareResponder(prompts))
         factory = LLMFactory(models_cfg, CallLogger(out_dir / CALLS), prompt_version=prompts.version,
-                             openai_client_factory=lambda backend: mock)
+                             concurrency=cfg.concurrency)
+    else:
+        # 하위 질문 3개(상한)로 돌려 토큰 추정이 낮게 나오지 않게 함
+        answer_type = items[0].get("answer_type", "mcqa") if items else "mcqa"
+        gold = {it["question"]: it["gold_answer"] for it in items}
+        mock = MockAsyncOpenAI(PromptAwareResponder(prompts, gold_by_question=gold, accuracy=args.mock_accuracy,
+                                                    answer_type=answer_type, n_subs=3))
+        factory = LLMFactory(models_cfg, CallLogger(out_dir / CALLS), prompt_version=prompts.version,
+                             concurrency=cfg.concurrency, openai_client_factory=lambda backend: mock)
 
     builder = None if args.plan_only else build_context_builder(cfg, args.device)
-    runner = ExperimentRunner(cfg, items, factory, builder, prompts, out_dir, mode=mode, repo_root=ROOT)
+    runner = ExperimentRunner(cfg, items, factory, builder, prompts, out_dir, mode=mode, repo_root=ROOT,
+                              limits=replace(StepLimits(), **cfg.step_limits))
     plan = runner.plan()
     done = runner.done_keys() if out_dir.exists() else set()
     pending = [r for r in plan.runs if r.run_key not in done]
@@ -98,6 +125,7 @@ def main() -> None:
     if mode == "live":
         for m in cfg.models:   # 키 · base_url 이 없으면 여기서 바로 멈춤 (호출 없음)
             factory.get(m)
+        check_vllm_servers(models_cfg, cfg.models)
     if mode == "live" and not args.yes:
         if input("실제 API 를 호출합니다 (비용 발생). 계속할까요? [y/N] ").strip().lower() != "y":
             print("취소함")

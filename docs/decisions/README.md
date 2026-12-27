@@ -13,3 +13,4 @@
 | [006](006_provider_pinning.md) | OpenRouter 제공자 고정 | Qwen3 14B · 32B 는 DeepInfra fp8, Gemma 3 12B 는 DeepInfra bf16 으로 고정, 다른 제공자로 넘어가지 않음 | 결정 |
 | [007](007_per_model_budget.md) | 예산 변형 출력 상한 | S3 평균(610 / 560)으로는 답이 잘려 2,000 유지, S2-B 검색어 단계는 thinking 끔, 답 몫 512 보장 | 수정됨 |
 | [008](008_s3_replay.md) | S3 확인 실험 | 저장된 S3 기록으로 종합 · 검증만 다시 실행. 근거 유지는 세 모델 모두 정확도를 높이지만 S1 을 넘지는 못함 | 완료 |
+| [009](009_t0_pilot2.md) | T0 · 2차 파일럿 준비 | 수정 S3 = S3-R, Allganize 공공 47문항, 서술형 프롬프트 free_v1, GPT-4.1 mini 0~2점 채점, vLLM v0.36.0 | 준비 (실행 승인 전) |

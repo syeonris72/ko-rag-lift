@@ -101,5 +101,6 @@ def chunk_passages(
                 "text": t,
                 "source": p.get("source", ""),
                 "chunk_idx": j,
+                **{k: p[k] for k in ("parent", "page") if k in p},   # 쪽 단위 문서 (Allganize)
             })
     return out

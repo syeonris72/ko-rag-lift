@@ -1,14 +1,17 @@
-"""모델 출력 해석: 정답 기호, S2 판단(답 / 추가 검색어), JSON 객체."""
+"""모델 출력 해석: 정답 기호(객관식) · 답변 본문(서술형), S2 판단(답 / 추가 검색어), JSON 객체."""
 from __future__ import annotations
 
 import json
 import re
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Callable
 
 CHOICES = ("A", "B", "C", "D", "E")
 # 기호 뒤에 영문자만 아니면 됨 ("정답: C입니다", "정답: C번"도 인정, "정답: Close" 는 아님)
 _ANSWER = re.compile(r"정답\s*[:：]\s*[\(\[]?\s*([A-E])(?![A-Za-z])")
 _QUERY = re.compile(r"검색어\s*[:：]\s*(.+)")
+# 서술형: 줄 맨 앞의 "답변:" 뒤 전부 (굵은 글씨 표시 허용)
+_FREE_ANSWER = re.compile(r"^[ \t]*\**\s*답변\s*\**\s*[:：][ \t]*\**[ \t]*", re.MULTILINE)
 _CITE = re.compile(r"\[(\d+)\]")
 
 
@@ -103,3 +106,46 @@ def cited_numbers(text: str) -> list[int]:
         if int(n) not in seen:
             seen.append(int(n))
     return seen
+
+
+# ---------------------------------------------------------------------- 서술형 (answer_type = "free")
+def parse_free_answer(text: str) -> str | None:
+    """마지막 '답변:' 뒤의 본문. 없거나 비었으면 None (형식 실패)."""
+    found = list(_FREE_ANSWER.finditer(text or ""))
+    if not found:
+        return None
+    return text[found[-1].end():].strip() or None
+
+
+def parse_free_s2_decision(text: str) -> tuple[str, str] | None:
+    ans = parse_free_answer(text)
+    if ans:
+        return ("answer", ans)
+    q = parse_query(text)
+    return ("search", q) if q else None
+
+
+def parse_free_verdict(text: str) -> dict[str, str] | None:
+    """유지면 answer 는 없어도 됨 (종합 답을 그대로 씀). 수정이면 고친 답이 있어야 함."""
+    obj = parse_json_object(text)
+    if not obj:
+        return None
+    verdict = str(obj.get("verdict", "")).strip()
+    answer = str(obj.get("answer") or "").strip()
+    if verdict not in ("유지", "수정") or (verdict == "수정" and not answer):
+        return None
+    return {"verdict": verdict, "answer": answer, "reason": str(obj.get("reason", "")).strip()}
+
+
+@dataclass(frozen=True)
+class AnswerParsers:
+    """문항의 answer_type 에 맞는 해석 함수 묶음. 구조 코드는 답 형식을 몰라도 됨."""
+    answer: Callable[[str], str | None]
+    s2_decision: Callable[[str], tuple[str, str] | None]
+    verdict: Callable[[str], dict[str, str] | None]
+
+
+PARSERS = {
+    "mcqa": AnswerParsers(parse_answer, parse_s2_decision, parse_verdict),
+    "free": AnswerParsers(parse_free_answer, parse_free_s2_decision, parse_free_verdict),
+}

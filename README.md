@@ -17,6 +17,7 @@
 | S1 | 검색 근거 8개 + 질문 → 답변 (기본 RAG, 기준선) | 1 |
 | S2 | 검색어 생성 → 검색 → 충분성 판단을 최대 3턴 반복 (에이전트형 RAG) | 2~4 |
 | S3 | 계획 → 하위 질문별 검색 · 초안 → 선택 → 합성 → 검증 (멀티 에이전트) | 약 5~7 |
+| S3-R | S3에서 검증을 빼고 종합 근거를 12,000자까지 채운 수정판 ([결정 009](docs/decisions/009_t0_pilot2.md)) | 약 4~6 |
 | S1-B, S2-B | S1 · S2에 thinking을 켜고 출력 총량을 2,000 토큰으로 묶은 비교용 변형 | 1~2 / 2~4 |
 
 호출 수는 형식 재시도를 뺀 값입니다. 모든 모델에 같은 프롬프트(`prompts/v1/`, [고정본](prompts/README.md))를 씁니다.
@@ -42,7 +43,7 @@
 | 단계 | 데이터 | 라이선스 |
 |---|---|---|
 | 1차 파일럿 | [KCL MCQA](https://huggingface.co/datasets/lbox/kcl) (`lbox/kcl`), 282문항 | CC BY-NC 4.0 |
-| 2차 파일럿 (검토 중) | [Allganize RAG-Evaluation-Dataset-KO](https://huggingface.co/datasets/allganize/RAG-Evaluation-Dataset-KO) 공공 도메인 | MIT |
+| 2차 파일럿 (준비 중) | [Allganize RAG-Evaluation-Dataset-KO](https://huggingface.co/datasets/allganize/RAG-Evaluation-Dataset-KO) 공공 도메인, 47문항 | MIT (원문 PDF는 각 기관 게시물) |
 
 데이터 원문과 실행 결과는 저장소에 포함하지 않습니다. 아래 준비 단계를 실행하면 Hugging Face에서 내려받습니다.
 
@@ -63,6 +64,13 @@ python -m venv .venv
 ```powershell
 .venv\Scripts\python scripts\prepare_kcl.py
 .venv\Scripts\python scripts\build_index.py
+```
+
+2차 파일럿 데이터는 각 기관의 원문 PDF까지 내려받습니다.
+
+```powershell
+.venv\Scripts\python scripts\prepare_allganize.py --download
+.venv\Scripts\python scripts\build_index.py --passages data\processed\allganize_public_passages.jsonl --out data\index\allganize_public_bge-m3
 ```
 
 임베딩은 기본으로 CPU에서 계산합니다. GPU가 있으면 `build_index.py`에 `--device cuda`를 붙입니다.
@@ -96,6 +104,8 @@ copy .env.example .env
 |---|---|
 | `smoke_kcl.yaml` | 스모크 테스트: 10문항, S0~S3, N1 |
 | `pilot1_kcl.yaml` | 1차 파일럿: 282문항, 모든 구조, N0~N2 |
+| `pilot_t0.yaml` | GPU 파일럿 T0: 30문항, vLLM 3모델 ([실행 절차](docs/runpod.md)) |
+| `smoke_allganize.yaml`, `pilot2_allganize.yaml` | 2차 파일럿: Allganize 공공 서술형, 채점은 `judge_run.py` |
 | `s3_replay_kcl.yaml` | S3 확인 실험: 저장된 S3 기록으로 종합 · 검증만 다시 실행, `run_replay.py` · `score_replay.py` 사용 ([결정 008](docs/decisions/008_s3_replay.md)) |
 | `smoke_budget_*.yaml`, `smoke_s2b_query_off.yaml` | S1-B · S2-B 출력 상한 시험 ([결정 007](docs/decisions/007_per_model_budget.md)) |
 
@@ -110,7 +120,7 @@ copy .env.example .env
 | 검색 · 근거 구성 | [001 리랭커](docs/decisions/001_reranker.md) · [002 N2 문맥 상한](docs/decisions/002_n2_context_cap.md) |
 | 구조 구현 · 출력 예산 | [003 구조 세부](docs/decisions/003_structure_details.md) · [007 예산 변형](docs/decisions/007_per_model_budget.md) |
 | 모델 · 제공자 | [004 모델 교체](docs/decisions/004_model_swap_qwen3_32b.md) · [006 제공자 고정](docs/decisions/006_provider_pinning.md) |
-| 실행 · 채점 | [005 실행기 · 채점](docs/decisions/005_runner_scoring.md) |
+| 실행 · 채점 | [005 실행기 · 채점](docs/decisions/005_runner_scoring.md) · [009 T0 · 2차 파일럿](docs/decisions/009_t0_pilot2.md) |
 
 ## 폴더 구조
 
