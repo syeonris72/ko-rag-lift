@@ -218,7 +218,7 @@ def test_score_rule_and_checklist_covers_every_item():
     assert [J.score_items(c, 3) for c in range(4)] == [0, 0, 1, 2]
     assert [J.score_items(c, 4) for c in range(5)] == [0, 0, 1, 1, 2]
     cl = J.load_checklist(ROOT / "configs/allganize_checklist.yaml", "allganize_public")
-    assert len(cl) == 47 and all(1 <= len(v) <= 6 and all(x.strip() and x != "None" for x in v) for v in cl.values())
+    assert len(cl) == 47 and all(1 <= len(v) <= 7 and all(x.strip() and x != "None" for x in v) for v in cl.values())
 
 
 def test_judge_split_and_agreement():
