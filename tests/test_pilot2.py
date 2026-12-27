@@ -169,15 +169,14 @@ def test_free_run_judge_and_report(tmp_path):
     assert len(recs) == 48 and all(r["answer"] and r["correct"] is None for r in recs)
     with pytest.raises(ValueError, match="채점 점수 없음"):
         to_frame(recs)
-    passages = {f"d{i}": f"근거 본문 {i}" for i in range(4)}
+    checklist = {f"q{i}": [f"사실 {i}", "둘째", "셋째"] for i in range(4)}
     by_q = {it["qid"]: it for it in items}
-    reqs = [J.build_request(r, by_q[r["qid"]], passages, JP, "judge") for r in J.to_judge(recs, {})]
+    reqs = [J.build_request(r, by_q[r["qid"]], checklist[r["qid"]], JP, "judge") for r in J.to_judge(recs, {})]
     raw = json.dumps(reqs, ensure_ascii=False)
     assert len({q["custom_id"] for q in reqs}) == 48
     assert not any(w in raw for w in ("S3-R", "qwen", "gemma", "kcl"))   # 모델 · 구조를 알려 주지 않음
-    rows, failed = J.scores_from_batch([J.mock_response(q) for q in reqs], recs)
-    assert failed == [] and {r["score"] for r in rows if "정답 문장" in next(
-        x["answer"] for x in recs if x["run_key"] == r["run_key"])} == {2}
+    rows, failed = J.scores_from_batch([J.mock_response(q) for q in reqs], recs, checklist)
+    assert failed == [] and all(r["score"] == J.score_items(r["verdicts"].count("맞음"), 3) for r in rows)
     J.append_scores(d, rows)
     scores = J.load_scores(d)
     assert len(scores) == 48 and J.to_judge(recs, scores) == []
@@ -204,8 +203,21 @@ def test_judge_score_values_and_bad_output():
     def line(content, status=200):
         return {"custom_id": J.custom_id(rec["run_key"]), "response": {"status_code": status, "body": {
             "choices": [{"message": {"content": content}}]}}}
-    for bad in (line('{"reason": "", "score": 3}'), line("형식 아님"), line("{}", 500), line('{"score": true}')):
-        assert J.scores_from_batch([bad], [rec]) == ([], [rec["run_key"]])
+    def items(*vs, start=1):
+        return json.dumps({"items": [{"no": i, "found": "", "verdict": v} for i, v in enumerate(vs, start)]})
+    cl = {"q": ["a", "b"]}
+    assert J.scores_from_batch([line(items("맞음", "없음"))], [rec], cl)[0][0]["score"] == 1
+    for bad in (line(items("맞음")), line(items("맞음", "맞음", start=2)), line(items("맞음", "애매함")), line("형식 아님"),
+                line(items("맞음", "맞음"), 500)):
+        assert J.scores_from_batch([bad], [rec], cl) == ([], [rec["run_key"]])
+
+
+def test_score_rule_and_checklist_covers_every_item():
+    assert [J.score_items(c, 1) for c in (0, 1)] == [0, 2]
+    assert [J.score_items(c, 3) for c in range(4)] == [0, 0, 1, 2]
+    assert [J.score_items(c, 4) for c in range(5)] == [0, 0, 1, 1, 2]
+    cl = J.load_checklist(ROOT / "configs/allganize_checklist.yaml", "allganize_public")
+    assert len(cl) == 47 and all(1 <= len(v) <= 6 and all(x.strip() and x != "None" for x in v) for v in cl.values())
 
 
 def test_judge_split_and_agreement():
@@ -218,7 +230,7 @@ def test_judge_split_and_agreement():
 
 
 def test_judge_prompt_placeholders():
-    assert JP.placeholders("score") == {"question", "gold_answer", "evidence", "answer"}
+    assert JP.placeholders("score") == {"question", "checklist", "answer"}
 
 
 # ------------------------------------------------------------------ vLLM 확인 · 처리량

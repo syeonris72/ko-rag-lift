@@ -5,7 +5,7 @@
   python scripts/judge_run.py submit    outputs/runs/<이름> --live   # 제출 (비용 발생, 확인 질문)
   python scripts/judge_run.py collect   outputs/runs/<이름>          # 끝난 배치 회수 → scores.jsonl
   python scripts/judge_run.py sample    outputs/runs/<이름>          # 사람 검수 60개 → judge/review.csv
-  python scripts/judge_run.py agreement outputs/runs/<이름>          # review.csv 의 human_score 와 비교
+  python scripts/judge_run.py agreement outputs/runs/<이름>          # review.csv 의 human_correct(맞은 항목 수)와 비교
 """
 from __future__ import annotations
 
@@ -26,8 +26,9 @@ from rag_lift.scoring import judge as J  # noqa: E402
 from rag_lift.scoring.results import load_results  # noqa: E402
 from rag_lift.structures import PromptSet  # noqa: E402
 
+CHECKLIST = ROOT / "configs" / "allganize_checklist.yaml"
 CHARS_PER_TOKEN = 1.3       # 한국어 글자 ÷ 토큰 (비용 추정용 가정, 토큰을 많게 잡는 쪽)
-OUT_TOKENS = 120
+OUT_TOKENS = 200
 BATCH_CHARS = 1_800_000     # 배치 하나의 글자 수 상한
 
 
@@ -38,22 +39,25 @@ def setup(run_dir: Path):
     cfg = manifest["config"]
     items_path = ROOT / cfg["items_path"]
     items = {x["qid"]: x for x in J._read(items_path)}
-    passages = {x["pid"]: x["text"] for x in J._read(Path(str(items_path).replace("_items.jsonl", "_passages.jsonl")))}
-    return records, manifest, items, passages
+    checklist = J.load_checklist(CHECKLIST, cfg["dataset"])
+    missing = {r["qid"] for r in records} - set(checklist)
+    if missing:
+        sys.exit(f"확인 항목이 없는 문항: {sorted(missing)}")
+    return records, manifest, items, checklist
 
 
 def make_requests(run_dir: Path, version: str):
-    records, manifest, items, passages = setup(run_dir)
+    records, manifest, items, checklist = setup(run_dir)
     prompts = PromptSet.load(version)
     prices = yaml.safe_load((ROOT / "configs" / "prices.yaml").read_text(encoding="utf-8"))
     p = prices["judge"]
     todo = J.to_judge(records, J.load_scores(run_dir))
-    reqs = [J.build_request(r, items[r["qid"]], passages, prompts, p["model"]) for r in todo]
+    reqs = [J.build_request(r, items[r["qid"]], checklist[r["qid"]], prompts, p["model"]) for r in todo]
     chars = sum(len(m["content"]) for q in reqs for m in q["body"]["messages"])
     usd = (chars / CHARS_PER_TOKEN * p["input"] + len(reqs) * OUT_TOKENS * p["output"]) / 1e6 * p["batch_discount"]
     print(f"채점 대상 {len(reqs)}건 (답 없음 {sum(r.get('answer') is None for r in records)}건은 0점, 보내지 않음) · "
           f"모델 {p['model']} · 예상 ${usd:.2f} (약 {usd * prices['usd_krw']:,.0f}원)")
-    return records, manifest, prompts, reqs
+    return records, manifest, prompts, reqs, checklist
 
 
 def write_parts(run_dir: Path, reqs: list[dict]) -> list[Path]:
@@ -79,7 +83,7 @@ def openai_client():
 
 
 def cmd_submit(run_dir: Path, args) -> None:
-    records, manifest, prompts, reqs = make_requests(run_dir, args.prompts)
+    records, manifest, prompts, reqs, _ = make_requests(run_dir, args.prompts)
     if manifest.get("mode") != "live":
         sys.exit("모의 실행 결과는 실제 채점 모델에 보내지 않음")
     if not args.live:
@@ -108,7 +112,7 @@ def cmd_collect(run_dir: Path) -> None:
     if not path.exists():
         sys.exit("제출한 배치가 없음")
     batches = json.loads(path.read_text(encoding="utf-8"))
-    records, _ = load_results(run_dir)
+    records, _, _, checklist = setup(run_dir)
     client = openai_client()
     for b in batches:
         if b["collected"]:
@@ -120,7 +124,8 @@ def cmd_collect(run_dir: Path) -> None:
         if info.output_file_id:
             text = client.files.content(info.output_file_id).text
             (path.parent / f"raw_{b['id']}.jsonl").write_text(text, encoding="utf-8")
-            rows, failed = J.scores_from_batch([json.loads(x) for x in text.splitlines() if x.strip()], records)
+            rows, failed = J.scores_from_batch([json.loads(x) for x in text.splitlines() if x.strip()], records,
+                                               checklist)
             J.append_scores(run_dir, rows)
             print(f"  점수 {len(rows)}건 · 해석 실패 {len(failed)}건")
         b["collected"], b["status"] = True, info.status
@@ -130,17 +135,17 @@ def cmd_collect(run_dir: Path) -> None:
 
 
 def cmd_mock(run_dir: Path, args) -> None:
-    records, manifest, _, reqs = make_requests(run_dir, args.prompts)
+    records, manifest, _, reqs, checklist = make_requests(run_dir, args.prompts)
     if manifest.get("mode") != "mock":
         sys.exit("모의 채점은 모의 실행 폴더에만 씀")
     write_parts(run_dir, reqs)
-    rows, failed = J.scores_from_batch([J.mock_response(q) for q in reqs], records)
+    rows, failed = J.scores_from_batch([J.mock_response(q) for q in reqs], records, checklist)
     J.append_scores(run_dir, rows)
     print(f"모의 점수 {len(rows)}건 · 실패 {len(failed)}건")
 
 
 def cmd_sample(run_dir: Path, args) -> None:
-    records, _, items, passages = setup(run_dir)
+    records, _, items, checklist = setup(run_dir)
     out = run_dir / "judge" / "review.csv"
     if out.exists():
         sys.exit(f"이미 있음 (검수 점수를 덮어쓰지 않음): {out}")
@@ -149,28 +154,28 @@ def cmd_sample(run_dir: Path, args) -> None:
     with open(out, "w", encoding="utf-8-sig", newline="") as f, \
             open(out.with_name("review_key.csv"), "w", encoding="utf-8-sig", newline="") as g:
         w, k = csv.writer(f), csv.writer(g)
-        w.writerow(["no", "question", "gold_answer", "evidence", "answer", "human_score"])
-        k.writerow(["no", "run_key", "judge_score"])
+        w.writerow(["no", "question", "checklist", "answer", "human_correct"])
+        k.writerow(["no", "run_key", "n_items", "judge_score"])
         for i, r in enumerate(rows, 1):
-            it = items[r["qid"]]
-            w.writerow([i, it["question"], it["gold_answer"],
-                        "\n\n".join(passages[p] for p in it["gold_evidence_ids"]), r["answer"], ""])
-            k.writerow([i, r["run_key"], scores[r["run_key"]]])
-    print(f"검수 표본 {len(rows)}개: {out} (human_score 열에 0 · 1 · 2 입력, review_key.csv 는 검수 뒤에 볼 것)")
+            points = checklist[r["qid"]]
+            w.writerow([i, items[r["qid"]]["question"], "\n".join(f"{n}. {x}" for n, x in enumerate(points, 1)),
+                        r["answer"], ""])
+            k.writerow([i, r["run_key"], len(points), scores[r["run_key"]]])
+    print(f"검수 표본 {len(rows)}개: {out} (human_correct 열에 맞은 항목 수 입력, review_key.csv 는 검수 뒤에 볼 것)")
 
 
 def cmd_agreement(run_dir: Path) -> None:
     d = run_dir / "judge"
     with open(d / "review.csv", encoding="utf-8-sig", newline="") as f:
-        human = {r["no"]: r["human_score"].strip() for r in csv.DictReader(f)}
+        human = {r["no"]: r["human_correct"].strip() for r in csv.DictReader(f)}
     with open(d / "review_key.csv", encoding="utf-8-sig", newline="") as f:
-        key = {r["no"]: int(r["judge_score"]) for r in csv.DictReader(f)}
-    bad = [n for n, h in human.items() if h not in ("", "0", "1", "2")]
+        key = {r["no"]: (int(r["n_items"]), int(r["judge_score"])) for r in csv.DictReader(f)}
+    bad = [n for n, h in human.items() if h and not (h.isdecimal() and int(h) <= key[n][0])]
     if bad:
-        sys.exit(f"human_score 는 0 · 1 · 2 만: {bad}")
-    pairs = [(int(h), key[n]) for n, h in human.items() if h]
+        sys.exit(f"human_correct 는 0 ~ 항목 수: {bad}")
+    pairs = [(J.score_items(int(h), key[n][0]), key[n][1]) for n, h in human.items() if h]
     if not pairs:
-        sys.exit("human_score 가 비어 있음")
+        sys.exit("human_correct 가 비어 있음")
     a = J.agreement(pairs)
     print(f"검수 {a['n']}/{len(human)}개 · 일치율 {a['exact']:.3f} · 가중 카파 {a['weighted_kappa']:.3f} · "
           f"평균 차(채점 모델 - 사람) {a['mean_diff']:+.3f}")
