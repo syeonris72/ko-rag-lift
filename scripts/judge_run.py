@@ -89,6 +89,7 @@ def cmd_submit(run_dir: Path, args) -> None:
     if not args.live:
         sys.exit("실제 제출은 --live 를 붙일 것 (비용 발생)")
     prompts.check_frozen()
+    J.check_checklist_frozen(CHECKLIST)
     batches_path = run_dir / "judge" / "batches.json"
     batches = json.loads(batches_path.read_text(encoding="utf-8")) if batches_path.exists() else []
     if any(not b.get("collected") for b in batches):
@@ -102,7 +103,8 @@ def cmd_submit(run_dir: Path, args) -> None:
         with open(path, "rb") as f:
             up = client.files.create(file=f, purpose="batch")
         b = client.batches.create(input_file_id=up.id, endpoint="/v1/chat/completions", completion_window="24h")
-        batches.append({"id": b.id, "requests": path.name, "prompt": prompts.fingerprint(), "collected": False})
+        batches.append({"id": b.id, "requests": path.name, "prompt": prompts.fingerprint(),
+                        "checklist": J.checklist_hash(CHECKLIST)[:16], "collected": False})
         batches_path.write_text(json.dumps(batches, indent=2), encoding="utf-8")   # 제출마다 저장
         print(f"제출: {path.name} → {b.id}")
 

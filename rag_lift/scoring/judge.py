@@ -46,6 +46,18 @@ def load_checklist(path: str | Path, dataset: str) -> dict[str, list[str]]:
     return {f"{dataset}_{k}": [str(x) for x in v] for k, v in raw.items()}
 
 
+def checklist_hash(path: str | Path) -> str:
+    """줄바꿈(CRLF · LF) 차이는 무시."""
+    return hashlib.sha256(Path(path).read_text(encoding="utf-8").encode("utf-8")).hexdigest()
+
+
+def check_checklist_frozen(path: str | Path) -> None:
+    """<이름>.sha256 과 다르면 오류. 채점 제출 전에 부름."""
+    frozen = Path(path).with_suffix(".sha256")
+    if not frozen.exists() or frozen.read_text(encoding="utf-8").strip() != checklist_hash(path):
+        raise RuntimeError(f"확인 항목이 고정본과 다르거나 고정되지 않음: {path}")
+
+
 def score_items(n_correct: int, n_items: int) -> int:
     """전부 맞음 2 / 절반 이상 1 / 절반 미만 0."""
     if not 0 <= n_correct <= n_items or n_items < 1:

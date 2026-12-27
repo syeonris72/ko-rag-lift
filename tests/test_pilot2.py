@@ -276,3 +276,14 @@ def test_measure_recovers_known_rate():
 def test_free_v1_matches_frozen_manifest():
     PromptSet.load("free_v1").check_frozen()
     FREE.check_frozen()
+    JP.check_frozen()
+
+
+def test_checklist_is_frozen(tmp_path):
+    src = ROOT / "configs/allganize_checklist.yaml"
+    J.check_checklist_frozen(src)
+    copy = tmp_path / src.name
+    copy.write_text(src.read_text(encoding="utf-8") + "# 바뀜\n", encoding="utf-8")
+    copy.with_suffix(".sha256").write_text(J.checklist_hash(src), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="확인 항목"):
+        J.check_checklist_frozen(copy)
