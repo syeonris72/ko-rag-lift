@@ -187,7 +187,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="서술형 채점")
     ap.add_argument("command", choices=["prepare", "mock", "submit", "collect", "sample", "agreement"])
     ap.add_argument("run_dir")
-    ap.add_argument("--prompts", default="judge_v1")
+    ap.add_argument("--prompts", default="judge_v2")
     ap.add_argument("--live", action="store_true")
     ap.add_argument("--n", type=int, default=60)
     ap.add_argument("--seed", type=int, default=20261227)

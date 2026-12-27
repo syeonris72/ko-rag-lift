@@ -153,7 +153,7 @@ def test_allganize_convert_marks_exclusions():
 
 
 # ------------------------------------------------------------------ 채점
-JP = PromptSet.load("judge_v1")
+JP = PromptSet.load("judge_v2")
 
 
 def free_items(n=4):
