@@ -40,7 +40,11 @@ async def run_s3(ctx: Ctx):
 
 
 async def run_s3r(ctx: Ctx):
-    s = await _plan_to_select(ctx)
+    return await synth_filled(ctx, await _plan_to_select(ctx))
+
+
+async def synth_filled(ctx: Ctx, s: Selected):
+    """S3-R 의 뒷단계: 근거 채움 → 종합. 앞단계를 재사용할 때(structures/replay.py)도 같은 코드를 씀."""
     shown = fill_evidence(s.pool, s.rounds, s.shown, KEEP_MAX_CHARS)
     # 상한으로 빠졌던 조각이 채우기에서 다시 들어올 수 있음
     kept = {h.pid for h in shown}

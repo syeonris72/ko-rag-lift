@@ -77,6 +77,8 @@ class ExperimentConfig:
     max_consecutive_errors: int = 20          # 연속 오류가 이만큼 나면 실행 중단 (키 오류 · 잔액 부족 등)
     # S1-B · S2-B 출력 상한(thinking 포함)을 모델별로 (결정 007). 없는 모델은 BudgetConfig 기본값(2,000)
     budget_output: dict[str, int] = field(default_factory=dict)
+    # True 면 S3-R 이 같은 실행 폴더의 S3 앞단계(계획 ~ 선택)를 그대로 쓰고 종합만 새로 부름 (결정 010)
+    s3r_reuse: bool = False
 
     def __post_init__(self):
         if self.reps < 1:
@@ -92,6 +94,10 @@ class ExperimentConfig:
                         raise ValueError(f"{s} 는 검색이 없어 잡음 조건을 '{NO_NOISE}' 로만 둠 (받은 값: {n})")
                 elif n not in NOISE_CONDITIONS:
                     raise ValueError(f"{s}: 알 수 없는 잡음 조건 {n} (가능: {NOISE_CONDITIONS})")
+        if self.s3r_reuse:
+            missing = set(self.conditions.get("S3-R", [])) - set(self.conditions.get("S3", []))
+            if "S3-R" not in self.conditions or missing:
+                raise ValueError(f"s3r_reuse 는 S3-R 과 같은 잡음 조건의 S3 가 있어야 함 (빠진 조건: {sorted(missing)})")
         if not self.models:
             raise ValueError("models 가 비어 있음")
         for m, v in self.budget_output.items():
@@ -114,6 +120,8 @@ class ExperimentConfig:
             d["noise"].pop("n0_fill")
         if not d["step_limits"]:
             d.pop("step_limits")
+        if not d["s3r_reuse"]:
+            d.pop("s3r_reuse")
         raw = json.dumps(d, sort_keys=True, ensure_ascii=False)
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 

@@ -115,6 +115,7 @@ class StructureResult:
     budget: dict | None = None
     served_providers: list[str] = field(default_factory=list)  # 호출마다 실제로 응답한 제공자 (중복 없이, 결정 006)
     answer_type: str = "mcqa"
+    reused: dict | None = None    # 다른 실행에서 가져온 단계의 출처 · 호출 수 · 토큰 (위 합계에 포함됨, 결정 010)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -234,7 +235,10 @@ class Ctx:
                 "attempt": attempt,
                 "ok": parsed is not None,
                 "finish_reason": getattr(r, "finish_reason", None),
+                "prompt_tokens": int(getattr(r, "prompt_tokens", 0) or 0),
                 "completion_tokens": getattr(r, "completion_tokens", 0),
+                "reasoning_tokens": int(getattr(r, "reasoning_tokens", 0) or 0),
+                "thinking_leak": bool(getattr(r, "thinking_leak", False)),
                 "text": text,
             })
             if parsed is not None:

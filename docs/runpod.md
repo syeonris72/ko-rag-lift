@@ -46,3 +46,10 @@ Qwen3 4B → Qwen3 14B → Gemma 3 12B 순서입니다. 서버에는 한 번에 
 2. Pod **Terminate**. Stop 만 하면 볼륨 요금이 계속 나감
 3. Pods · Storage 화면이 비었는지, Billing 의 실제 금액이 얼마인지 확인
 4. `python scripts/score_run.py outputs/runs/pilot_t0`
+
+## T1 에서 다른 점
+
+- 설정은 `configs/experiments/t1_kcl.yaml`, 모델은 8개 (결정 010). 절차는 위와 같음
+- Gemma 3 27B 는 L40S 에 올라가지 않아 A100 80GB Pod 을 따로 사용
+- Gemma 3 1B · 4B · 27B 도 실행 전에 Hugging Face 에서 접근 권한 확인
+- 모델마다 결과 1,410줄 (282문항 × 5구조). 「S3 기록이 없어 돌리지 않은 S3-R」 이 나오면 같은 명령을 다시 실행

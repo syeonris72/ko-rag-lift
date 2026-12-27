@@ -67,7 +67,7 @@ def test_new_configs_are_consistent():
     serving = load_serving(ROOT / "configs/vllm_serving.yaml")
     t0, d = load_experiment_config(EXP / "pilot_t0.yaml"), load_experiment_config(EXP / "pilot2_allganize.yaml")
     smoke = load_experiment_config(EXP / "smoke_allganize.yaml")
-    assert {models.model(m).backend for m in t0.models} == {"vllm"} and set(t0.models) == set(serving["models"])
+    assert {models.model(m).backend for m in t0.models} == {"vllm"} and set(t0.models) <= set(serving["models"])
     assert t0.items.sample == 30 and d.noise.n0_fill == "adjacent" and d.prompt_version == "free_v2"
     assert replace(smoke, name=d.name, items=d.items).fingerprint() == d.fingerprint()   # 스모크 = 본 실행 설정
     args = serve_args(serving, "gemma3-12b-vllm", models.model("gemma3-12b-vllm").name)

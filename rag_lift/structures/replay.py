@@ -3,6 +3,7 @@
 - 계획 · 검색 · 초안 · 선택은 기록 그대로 → 달라지는 것은 종합 · 검증에 보여 주는 근거뿐
 - 근거 유지: 원래 선택된 근거는 모두 남기고, 남은 글자 수를 하위 질문별 검색 상위부터 번갈아 채움
 - 프롬프트 · 온도 · 출력 상한은 S3 와 같음 (multi.synth_and_verify 를 같이 씀)
+- run_s3r_reuse: 본 실험에서 S3-R 을 같은 실행의 S3 앞단계로 만드는 경로 (결정 010)
 """
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from dataclasses import dataclass
 
 from ..retrieval.index import Hit
 from .base import Ctx, EvidencePool
-from .multi import KEEP_MAX_CHARS, chosen_drafts_text, fill_evidence, synth_and_verify
+from .multi import KEEP_MAX_CHARS, Selected, chosen_drafts_text, fill_evidence, synth_and_verify, synth_filled
 
 REPLAY_STRUCTURE = "S3-KEEP"
 
@@ -84,3 +85,38 @@ async def run_replay(ctx: Ctx, state: ReplayState, max_chars: int = KEEP_MAX_CHA
         "n_chars": sum(len(h.text) for h in shown),
     })
     return await synth_and_verify(ctx, state.pool, shown, state.drafts_text, state.d_idx)
+
+
+REUSED_STEPS = ("s3_plan", "s3_draft", "s3_select")
+
+
+def _is_front(name: str) -> bool:
+    return name.startswith(REUSED_STEPS)
+
+
+async def run_s3r_reuse(ctx: Ctx, rec: dict, texts: dict[str, str]):
+    """S3 기록의 계획 · 검색 · 초안 · 선택을 그대로 쓰고 S3-R 의 종합만 새로 부름 (결정 010).
+
+    호출 수 · 토큰은 앞단계까지 더해 따로 실행한 S3-R 과 같은 뜻으로 두고, 가져온 몫은 reused 에 따로 남김.
+    """
+    state = restore(rec, texts)
+    front = [s for s in rec["steps"] if _is_front(s["step"])]
+    if any("prompt_tokens" not in s for s in front):
+        raise ReplaySourceError(f"{rec.get('run_key')}: 단계별 토큰이 없는 옛 기록")
+    res = ctx.result
+    res.reused = {"source": rec["run_key"], "n_calls": len(front),
+                  "prompt_tokens": sum(s["prompt_tokens"] for s in front),
+                  "completion_tokens": sum(s["completion_tokens"] for s in front)}
+    res.n_calls = res.reused["n_calls"]
+    res.prompt_tokens = res.reused["prompt_tokens"]
+    res.completion_tokens = res.reused["completion_tokens"]
+    res.reasoning_tokens = sum(s["reasoning_tokens"] for s in front)
+    res.thinking_leaks = sum(s["thinking_leak"] for s in front)
+    res.searches = [dict(s) for s in rec["searches"]]
+    res.steps = [{**s, "reused": True} for s in front]
+    res.format_failures = [s for s in rec["format_failures"] if _is_front(s)]
+    res.format_unrecovered = [s for s in rec["format_unrecovered"] if _is_front(s)]
+    res.fallbacks = [s for s in rec["fallbacks"] if _is_front(s)]
+    res.evidence_dropped = list(rec["evidence_dropped"])
+    res.served_providers = list(rec["served_providers"])
+    return await synth_filled(ctx, Selected(state.pool, state.rounds, state.shown, state.drafts_text, state.d_idx))

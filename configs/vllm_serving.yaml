@@ -11,3 +11,9 @@ models:                                # 체크포인트 리비전 고정 (2026-
   qwen3-4b-vllm: {revision: 1cfa9a7208912126459214e8b04321603b3df60c}
   qwen3-14b-vllm: {revision: 40c069824f4251a91eefaf281ebe4c544efd3e18}
   gemma3-12b-vllm: {revision: 96b6f1eccf38110c56df3a15bffe176da04bfd80, flags: [language-model-only]}
+  # T1 에서 추가 (결정 010). Gemma 3 1B 는 텍스트 전용이라 language-model-only 가 필요 없음
+  qwen3-1.7b-vllm: {revision: 70d244cc86ccca08cf5af4e1e306ecf908b1ad5e}
+  qwen3-8b-vllm: {revision: b968826d9c46dd6066d109eabc6255188de91218}
+  gemma3-1b-vllm: {revision: dcc83ea841ab6100d6b47a070329e1ba4cf78752}
+  gemma3-4b-vllm: {revision: 093f9f388b31de276ce2de164bdc2081324b9767, flags: [language-model-only]}
+  gemma3-27b-vllm: {revision: 005ad3404e59d6023443cb575daa05336842228a, flags: [language-model-only]}

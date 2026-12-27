@@ -1,0 +1,44 @@
+# 본 실험 T1: 8모델 × S0 · S1 · S2 · S3 · S3-R × N1 × KCL 282문항 1회 = 11,280건 (결정 010, 이슈 #20)
+# 모의 실행: python scripts/run_experiment.py configs/experiments/t1_kcl.yaml           (비용 없음)
+# 실제 실행: 서버에 띄운 모델 하나씩 --live --models qwen3-4b-vllm                        (GPU 대여 비용, 승인 후)
+name: t1_kcl
+dataset: kcl_mcqa
+items_path: data/processed/kcl_mcqa_items.jsonl
+index_dir: data/index/kcl_bge-m3
+prompt_version: v1
+models_config: configs/models.yaml
+models:
+  - qwen3-1.7b-vllm
+  - qwen3-4b-vllm
+  - qwen3-8b-vllm
+  - qwen3-14b-vllm
+  - gemma3-1b-vllm
+  - gemma3-4b-vllm
+  - gemma3-12b-vllm
+  - gemma3-27b-vllm
+model_meta:
+  qwen3-1.7b-vllm: {family: qwen3, size_b: 1.7}
+  qwen3-4b-vllm: {family: qwen3, size_b: 4}
+  qwen3-8b-vllm: {family: qwen3, size_b: 8}
+  qwen3-14b-vllm: {family: qwen3, size_b: 14}
+  gemma3-1b-vllm: {family: gemma3, size_b: 1}
+  gemma3-4b-vllm: {family: gemma3, size_b: 4}
+  gemma3-12b-vllm: {family: gemma3, size_b: 12}
+  gemma3-27b-vllm: {family: gemma3, size_b: 27}
+conditions:
+  S0: [none]
+  S1: [N1]
+  S2: [N1]
+  S3: [N1]
+  S3-R: [N1]
+s3r_reuse: true        # S3-R 은 S3 의 계획 ~ 선택 기록을 그대로 쓰고 종합만 새로 부름
+reps: 1
+noise:
+  k_final: 8
+  n_distractors: 5
+  max_chars: 12000
+  n2_cap_mode: base_only
+reranker: false
+concurrency: 16        # T0 와 같음. RunPod 프록시가 100초 넘는 응답을 끊으므로 27B 에서 524 가 나면 낮출 것
+max_inflight_runs: 32
+max_consecutive_errors: 10

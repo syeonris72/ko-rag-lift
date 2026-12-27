@@ -28,6 +28,7 @@ from typing import Any, Callable
 from ..llm.config import supports_thinking
 from ..structures import Ctx, PromptSet, Run, run_structure
 from ..structures.base import BudgetConfig, StepLimits
+from ..structures.replay import run_s3r_reuse
 from .config import ExperimentConfig, Plan, RunSpec, expand_plan
 
 MODES = ("mock", "live")
@@ -84,6 +85,7 @@ class RunSummary:
     attempted: int = 0
     ok: int = 0
     errors: int = 0
+    waiting: int = 0        # 재사용할 S3 기록이 없어 이번에 돌리지 않은 S3-R
     aborted: str | None = None
     elapsed_s: float = 0.0
     skipped: list[dict] = field(default_factory=list)
@@ -107,10 +109,15 @@ class ExperimentRunner:
         budget: BudgetConfig | None = None,
         repo_root: Path | None = None,
         check_prompts: bool = True,
+        texts: dict[str, str] | None = None,   # 조각 본문 (pid → text). s3r_reuse 일 때만 필요
     ):
         if mode not in MODES:
             raise ValueError(f"mode 는 {MODES} 중 하나")
+        if cfg.s3r_reuse and texts is None:
+            raise ValueError("s3r_reuse 에는 조각 본문(texts)이 필요함")
         self.cfg = cfg
+        self.texts = texts
+        self._s3: dict[str, dict] = {}         # S3 기록 (run_key → 결과), s3r_reuse 일 때만 채움
         self.items = {it["qid"]: it for it in items}
         self.item_order = [it["qid"] for it in items]
         self.factory = factory
@@ -216,12 +223,18 @@ class ExperimentRunner:
             budget=self.budget_for(spec.model),
         )
         t0 = time.perf_counter()
-        res = await run_structure(ctx)
+        if self.reuses(spec):
+            res = await run_s3r_reuse(ctx, self._s3[replace(spec, structure="S3").run_key], self.texts)
+        else:
+            res = await run_structure(ctx)
         rec = res.to_dict()
         rec["run_key"] = spec.run_key
         rec["elapsed_s"] = round(time.perf_counter() - t0, 3)
         rec["finished_at"] = _now()
         return rec
+
+    def reuses(self, spec: RunSpec) -> bool:
+        return self.cfg.s3r_reuse and spec.structure == "S3-R"
 
     async def run(
         self,
@@ -241,8 +254,6 @@ class ExperimentRunner:
         t_start = time.perf_counter()
 
         queue: asyncio.Queue[RunSpec] = asyncio.Queue()
-        for r in pending:
-            queue.put_nowait(r)
         state = {"consecutive": 0}
         stop = asyncio.Event()
 
@@ -281,8 +292,19 @@ class ExperimentRunner:
                 if on_progress:
                     on_progress(summary)
 
-        n_workers = max(1, min(self.cfg.max_inflight_runs, len(pending) or 1))
-        await asyncio.gather(*(worker() for _ in range(n_workers)))
+        async def run_all(specs: list[RunSpec]) -> None:
+            for r in specs:
+                queue.put_nowait(r)
+            n_workers = max(1, min(self.cfg.max_inflight_runs, len(specs) or 1))
+            await asyncio.gather(*(worker() for _ in range(n_workers)))
+
+        await run_all([r for r in pending if not self.reuses(r)])
+        later = [r for r in pending if self.reuses(r)]
+        if later and not stop.is_set():      # S3 가 모두 끝난 뒤 그 기록으로 S3-R 실행
+            self._s3 = {r["run_key"]: r for r in read_jsonl(self.out / RESULTS) if r["structure"] == "S3"}
+            ready = [r for r in later if replace(r, structure="S3").run_key in self._s3]
+            summary.waiting = len(later) - len(ready)
+            await run_all(ready)
         summary.elapsed_s = round(time.perf_counter() - t_start, 2)
         if summary.aborted:
             raise RunAborted(summary.aborted)

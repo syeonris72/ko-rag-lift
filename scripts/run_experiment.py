@@ -31,6 +31,7 @@ from rag_lift.llm import CallLogger, LLMFactory, MockAsyncOpenAI, load_models_co
 from rag_lift.runner import (  # noqa: E402
     CALLS, ExperimentRunner, PromptAwareResponder, RunAborted, load_experiment_config,
 )
+from rag_lift.runner.replay import load_texts  # noqa: E402
 from rag_lift.structures import PromptSet  # noqa: E402
 from rag_lift.structures.base import StepLimits  # noqa: E402
 
@@ -108,7 +109,8 @@ def main() -> None:
 
     builder = None if args.plan_only else build_context_builder(cfg, args.device)
     runner = ExperimentRunner(cfg, items, factory, builder, prompts, out_dir, mode=mode, repo_root=ROOT,
-                              limits=replace(StepLimits(), **cfg.step_limits))
+                              limits=replace(StepLimits(), **cfg.step_limits),
+                              texts=load_texts(ROOT / cfg.index_dir) if cfg.s3r_reuse else None)
     plan = runner.plan()
     done = runner.done_keys() if out_dir.exists() else set()
     pending = [r for r in plan.runs if r.run_key not in done]
@@ -145,6 +147,8 @@ def main() -> None:
         print(f"중단: {e}\n오류 내용: {out_dir / 'errors.jsonl'}")
         sys.exit(2)
     print(f"끝: 성공 {res.ok} · 오류 {res.errors} · {res.elapsed_s:.0f}초")
+    if res.waiting:
+        print(f"S3 기록이 없어 돌리지 않은 S3-R {res.waiting}건 → 같은 명령을 다시 실행하면 S3 부터 이어서 돌림")
     print(f"채점: python scripts/score_run.py {out_dir.relative_to(ROOT)}")
 
 
