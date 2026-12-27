@@ -1,11 +1,11 @@
 # 2차 파일럿 (D): Allganize 공공 도메인 서술형, OpenRouter 3모델 (결정 009)
 # 모의 실행: python scripts/run_experiment.py configs/experiments/pilot2_allganize.yaml          (비용 없음)
-# 실제 실행: --live (프롬프트 free_v1 고정 뒤에만 가능, API 비용 발생) → 채점은 scripts/judge_run.py
+# 실제 실행: --live (프롬프트 free_v2 고정 뒤에만 가능, API 비용 발생) → 채점은 scripts/judge_run.py
 name: pilot2_allganize
 dataset: allganize_public
 items_path: data/processed/allganize_public_items.jsonl
 index_dir: data/index/allganize_public_bge-m3
-prompt_version: free_v1
+prompt_version: free_v2
 models_config: configs/models.yaml
 models: [qwen3-14b, qwen3-32b, gemma3-12b]
 model_meta:

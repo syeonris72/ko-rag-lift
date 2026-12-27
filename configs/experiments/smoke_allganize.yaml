@@ -3,7 +3,7 @@ name: smoke_allganize
 dataset: allganize_public
 items_path: data/processed/allganize_public_items.jsonl
 index_dir: data/index/allganize_public_bge-m3
-prompt_version: free_v1
+prompt_version: free_v2
 models_config: configs/models.yaml
 models: [qwen3-14b, qwen3-32b, gemma3-12b]
 model_meta:

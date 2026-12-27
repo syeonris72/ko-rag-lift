@@ -29,7 +29,7 @@ from test_retrieval import FakeEncoder
 from test_runner import CFG_RAW, MODELS, PROMPTS, ROOT, make_items
 
 EXP = ROOT / "configs" / "experiments"
-FREE = PromptSet.load("free_v1")
+FREE = PromptSet.load("free_v2")
 
 
 class QueryBuilder:
@@ -68,7 +68,7 @@ def test_new_configs_are_consistent():
     t0, d = load_experiment_config(EXP / "pilot_t0.yaml"), load_experiment_config(EXP / "pilot2_allganize.yaml")
     smoke = load_experiment_config(EXP / "smoke_allganize.yaml")
     assert {models.model(m).backend for m in t0.models} == {"vllm"} and set(t0.models) == set(serving["models"])
-    assert t0.items.sample == 30 and d.noise.n0_fill == "adjacent" and d.prompt_version == "free_v1"
+    assert t0.items.sample == 30 and d.noise.n0_fill == "adjacent" and d.prompt_version == "free_v2"
     assert replace(smoke, name=d.name, items=d.items).fingerprint() == d.fingerprint()   # 스모크 = 본 실행 설정
     args = serve_args(serving, "gemma3-12b-vllm", models.model("gemma3-12b-vllm").name)
     assert args.startswith("google/gemma-3-12b-it --revision ") and "--max-model-len 16384" in args
@@ -102,6 +102,7 @@ def test_s3r_sends_the_same_synthesis_request_as_replay_variant_c(tmp_path):
     ("풀이\n답변: 3.27%입니다.", "3.27%입니다."),
     ("**답변:** 첫 줄\n둘째 줄", "첫 줄\n둘째 줄"),
     ("답변: 초안\n다시 보면\n답변: 최종", "최종"),
+    ("풀이\n최종 답변: 값", "값"), ("풀이\n\n(최종 답변) 값", "값"), ("답변: (최종 답변) 값", "값"), ("답변: (최종 답변)", None),
     ("이 답변: 은 줄 처음이 아님", None), ("답변:  ", None), ("", None),
 ])
 def test_parse_free_answer(text, expected):
@@ -273,4 +274,4 @@ def test_measure_recovers_known_rate():
 
 
 def test_free_v1_matches_frozen_manifest():
-    FREE.check_frozen()
+    PromptSet.load("free_v1").check_frozen()
