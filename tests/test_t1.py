@@ -1,5 +1,6 @@
 """T1 준비 (결정 010): S3-R 이 같은 실행의 S3 앞단계를 재사용. 모의 모델, API 호출 없음."""
 import asyncio
+import json
 from dataclasses import replace
 
 import pytest
@@ -7,6 +8,7 @@ import pytest
 from rag_lift.llm import CallLogger, LLMFactory, MockAsyncOpenAI, load_models_config, read_calls
 from rag_lift.llm.serving import load_serving, serve_args
 from rag_lift.runner import (
+    ManifestMismatch,
     ExperimentRunner, PromptAwareResponder, load_experiment_config, parse_experiment_config, read_jsonl,
 )
 
@@ -108,3 +110,15 @@ def test_t1_config_and_serving():
         assert spec.backend == "vllm" and len(serving["models"][m]["revision"]) == 40
         assert spec.thinking_control == ("none" if "gemma" in m else "chat_template")
         assert args.endswith("--language-model-only") == (m in ("gemma3-4b-vllm", "gemma3-12b-vllm", "gemma3-27b-vllm"))
+
+
+def test_parser_version_blocks_mixed_results(tmp_path):
+    """결정 011: 답 해석 규칙이 다른 결과가 있는 폴더에는 이어서 실행하지 않음."""
+    runner, d = make(tmp_path, "run", REUSE)
+    runner.prepare()
+    m = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+    assert m["parser_version"] == 2
+    del m["parser_version"]                        # 버전을 남기기 전의 실행 (버전 1)
+    (d / "manifest.json").write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(ManifestMismatch, match="parser_version"):
+        make(tmp_path, "run", REUSE)[0].prepare()

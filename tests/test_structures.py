@@ -161,6 +161,23 @@ def test_prompt_manifest_is_stable():
     ("정답: C입니다", "C"),
     ("정답: D번", "D"),
     ("정답: Close", None),
+    # 결정 011: 굵은 글씨는 인정, 나열한 답은 형식 실패
+    ("**정답:** B", "B"),
+    ("**정답**: D. ㄱ, ㄴ", "D"),
+    ("정답: **(C)**", "C"),
+    ("정답: E (A 회사의 분할합병)", "E"),
+    ("정답: B, 근거 [1]", "B"),
+    ("정답: C\nA, B는 틀림", "C"),
+    ("정답: (A, B, C, D, E)", None),
+    ("정답: (D, E)", None),
+    ("정답: (B), (D)", None),
+    ("정답: B와 C", None),
+    ("정답: A, B입니다", None),
+    ("정답: B D", None),
+    ("**정답:** (A, B)", None),
+    ("정답: (A, B, C, D, E 중 하나)", None),
+    ("정답: (A, B, C, D, E 중 하나) C", "C"),
+    ("정답: B\n정답: (B, C)", None),
 ])
 def test_parse_answer(text, expected):
     assert parse_answer(text) == expected
@@ -171,6 +188,7 @@ def test_parse_s2_decision():
     assert parse_s2_decision("검색어: 소멸시효 중단 사유") == ("search", "소멸시효 중단 사유")
     assert parse_s2_decision("검색어: \"따옴표 질의\"") == ("search", "따옴표 질의")
     assert parse_s2_decision("모르겠습니다") is None
+    assert parse_s2_decision("정답: (A, B, C, D, E 중 하나)\n검색어: 소멸시효") == ("search", "소멸시효")
 
 
 def test_parse_json_variants():
@@ -182,6 +200,9 @@ def test_parse_json_variants():
     assert parse_selection('{"drafts": "1"}') is None
     assert parse_verdict('{"verdict": "수정", "answer": "(b)", "reason": "x"}')["answer"] == "B"
     assert parse_verdict('{"verdict": "몰라", "answer": "B"}') is None
+    assert parse_verdict('{"verdict": "유지", "answer": "**C**", "reason": "x"}')["answer"] == "C"
+    assert parse_verdict('{"verdict": "유지", "answer": "A, B, C, D, E 중 하나", "reason": "x"}') is None
+    assert parse_verdict('{"verdict": "수정", "answer": "(B, D)", "reason": "x"}') is None
     assert cited_numbers("[2]와 [1], 다시 [2]") == [2, 1]
 
 

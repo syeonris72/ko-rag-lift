@@ -7,8 +7,21 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 CHOICES = ("A", "B", "C", "D", "E")
+# 답 해석 규칙의 버전. 바꾸면 올릴 것 → 다른 규칙으로 낸 결과와 같은 폴더에 섞이지 않음 (runner 의 manifest 비교)
+# 1: 나열한 답도 첫 기호로 읽음 (1차 파일럿 ~ T1 첫 실행), 2: 나열은 형식 실패 · 굵은 글씨 인정 (결정 011)
+PARSER_VERSION = 2
 # 기호 뒤에 영문자만 아니면 됨 ("정답: C입니다", "정답: C번"도 인정, "정답: Close" 는 아님)
-_ANSWER = re.compile(r"정답\s*[:：]\s*[\(\[]?\s*([A-E])(?![A-Za-z])")
+# 굵은 글씨 허용 ("**정답:** B", "정답: **(B)**"). 여러 보기를 나열한 답은 답으로 보지 않음 (결정 011)
+_ANSWER = re.compile(r"정답[ \t]*\**\s*[:：]\s*\**\s*[(\[]?\s*\**\s*([A-E])(?![A-Za-z])")
+# 답 뒤에 다른 보기가 이어지는 경우: "A, B", "(B), (D)", "A와 C", "A~E", 줄 끝까지 보기만 있는 "B D"
+_CLOSE = r"[ \t]*\**[)\]]?\**"
+_MORE = re.compile(
+    _CLOSE + r"[ \t]*(?:[,，、/·&~∼]|와|과|및|또는|혹은|그리고|or\b|and\b)[ \t]*\**[(\[]?\**[ \t]*"
+    r"[A-E](?=번|중|입니다|이다|[^A-Za-z가-힣]|$)"
+    r"|" + _CLOSE + r"(?:[ \t]+[(\[]?[A-E][)\]]?)+\**[ \t.)\]]*(?=\n|$)", re.IGNORECASE)
+# 프롬프트의 형식 문구를 그대로 옮긴 부분. 지우고 나서 뒤에 쓴 답을 읽음 ("정답: (A, B, C, D, E 중 하나) C" → C)
+_TEMPLATE = re.compile(r"[(\[]?[ \t]*A[ \t]*,[ \t]*B[ \t]*,[ \t]*C[ \t]*,[ \t]*D[ \t]*,[ \t]*E[ \t]*중[ \t]*하나[ \t]*[)\]]?")
+_VERDICT_ANSWER = re.compile(r"\s*\**\s*[(\[]?\s*([A-E])(?![A-Za-z])", re.IGNORECASE)
 _QUERY = re.compile(r"검색어\s*[:：]\s*(.+)")
 # 서술형: 줄 맨 앞의 "답변:" 뒤 전부 (굵은 글씨 표시 허용)
 # "최종 답변:", "(최종 답변) ...", "답변: (최종 답변) ..." 도 인정 (free_v1 스모크에서 답은 있는데 형식 실패가 된 경우)
@@ -18,10 +31,17 @@ _FREE_ANSWER = re.compile(
 _CITE = re.compile(r"\[(\d+)\]")
 
 
+def _lists_more(text: str, end: int) -> bool:
+    return _MORE.match(text, end) is not None
+
+
 def parse_answer(text: str) -> str | None:
-    """'정답: X' 형식의 마지막 기호. 없으면 None (형식 실패)."""
-    found = _ANSWER.findall(text or "")
-    return found[-1] if found else None
+    """'정답: X' 형식의 마지막 기호. 없거나 여러 보기를 나열했으면 None (형식 실패 → 재시도)."""
+    text = _TEMPLATE.sub("", text or "")
+    found = list(_ANSWER.finditer(text))
+    if not found or _lists_more(text, found[-1].end()):
+        return None
+    return found[-1].group(1)
 
 
 def parse_query(text: str) -> str | None:
@@ -96,9 +116,11 @@ def parse_verdict(text: str) -> dict[str, str] | None:
     if not obj:
         return None
     verdict = str(obj.get("verdict", "")).strip()
-    answer = str(obj.get("answer", "")).strip().strip("()").upper()[:1]
-    if verdict not in ("유지", "수정") or answer not in CHOICES:
+    raw = str(obj.get("answer", "")).upper()
+    m = _VERDICT_ANSWER.match(raw)
+    if verdict not in ("유지", "수정") or not m or _lists_more(raw, m.end()):
         return None
+    answer = m.group(1)
     return {"verdict": verdict, "answer": answer, "reason": str(obj.get("reason", "")).strip()}
 
 

@@ -28,6 +28,7 @@ from typing import Any, Callable
 from ..llm.config import supports_thinking
 from ..structures import Ctx, PromptSet, Run, run_structure
 from ..structures.base import BudgetConfig, StepLimits
+from ..structures.parsing import PARSER_VERSION
 from ..structures.replay import run_s3r_reuse
 from .config import ExperimentConfig, Plan, RunSpec, expand_plan
 
@@ -158,13 +159,15 @@ class ExperimentRunner:
             "models": models,
             "n_items": len(self.items),
             "item_qids_sha1": _qids_hash(self.item_order),
+            "parser_version": PARSER_VERSION,
             "limits": self.limits.__dict__,
             "budget": self.budget.__dict__,
             "config": self.cfg.to_dict(),
         }
 
     # 이어서 실행할 때 반드시 같아야 하는 항목
-    _MUST_MATCH = ("mode", "config_fingerprint", "prompt_fingerprint", "item_qids_sha1", "limits", "budget")
+    _MUST_MATCH = ("mode", "config_fingerprint", "prompt_fingerprint", "item_qids_sha1", "limits", "budget",
+                   "parser_version")
 
     def prepare(self) -> None:
         # 실제 실행은 고정본만. 모의 실행은 고정 전(MANIFEST 없음) 프롬프트도 점검할 수 있게 함
