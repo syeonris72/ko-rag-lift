@@ -2,7 +2,7 @@
 
 같은 모델 · 같은 문항에서 구조만 바꿔, RAG와 에이전트 구조가 정확도를 얼마나 올리는지 측정합니다.
 
-> **진행 상황**: 1차 파일럿 실행 중 (KCL MCQA 282문항). 공개한 실험 결과는 아직 없습니다.
+> **진행 상황**: 1차 파일럿(KCL MCQA 282문항) 분석 중, 2차 파일럿(Allganize 공공 47문항) 실행 중. 공개한 실험 결과는 아직 없습니다.
 > 남은 일정은 [마일스톤](https://github.com/syeonris72/ko-rag-lift/milestones)과 [이슈](https://github.com/syeonris72/ko-rag-lift/issues)에서 관리합니다.
 
 ## 실험 설계
