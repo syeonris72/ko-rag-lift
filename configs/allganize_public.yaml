@@ -1,0 +1,88 @@
+# Allganize RAG-Evaluation-Dataset-KO 공공 도메인 원문 목록 (결정 009)
+# - file_name: 데이터셋의 target_file_name · documents.csv 의 file_name
+# - page: documents.csv 의 게시판 주소, url: PDF 직접 주소 (2026-12-27 확인), sha256: 받은 파일 (다르면 준비 스크립트가 멈춤)
+# - page_offset: PDF 쪽 번호 = 데이터셋 쪽 번호 + page_offset
+dataset:
+  repo: allganize/RAG-Evaluation-Dataset-KO
+  revision: 35db50ff8739d78b11ee68b6f4ef04a95862a504
+  domain: public
+  files:
+    documents.csv: 48d4035f6608f2b5afddd8781c2873b0bf0cace6a954ffacfd1132f3ed3f7d8f
+    rag_evaluation_result.csv: b78fd2bc6b5fd7d36d9be9e23db6fe43677de5a9f6431a7b2826c03992938049
+documents:
+  - id: pub01
+    file_name: "(240411보도자료) 재정동향 4월호.pdf"
+    pages: 4
+    page: "https://www.moef.go.kr/pl/policydta/pblictn/detailPblictnbbsView.do?searchBbsId1=MOSFBBS_000000000001&searchNttId1=MOSF_000000000068457&menuNo=5020300"
+    url: "https://www.moef.go.kr/com/cmm/fms/FileDown.do?atchFileId=ATCH_000000000025796&fileSn=2"
+    sha256: 50eeb97e36ffbaa520f134de00e7f2ab0422e3d5c1932eb58dc3d4cd0e5b4d7f
+  - id: pub02
+    file_name: "2023_2027 국가재정운용계획 주요내용.pdf"
+    pages: 38
+    page: "https://www.moef.go.kr/pl/policydta/pblictn/detailPblictnbbsView.do?searchBbsId1=MOSFBBS_000000000005&searchNttId1=MOSF_000000000067105&menuNo=5020300"
+    url: "https://www.moef.go.kr/com/cmm/fms/FileDown.do?atchFileId=ATCH_000000000024956&fileSn=1"
+    sha256: bea1c24b490d8d53ff9841cbd8ce7b0c4925efc6f04c8f2ed5a751728060ce3c
+  - id: pub03
+    file_name: "(보도자료)2024년+교육부+주요정책+추진계획+발표_보도자료.pdf"
+    pages: 6
+    page: "https://www.moe.go.kr/sub/infoRenew.do?page=72760&m=031101&s=moe"
+    url: "https://www.moe.go.kr/boardCnts/fileDown.do?m=010503&s=admin&fileSeq=6a1be98655dc35b8ebce858d695f7024"
+    sha256: a7c5cc1b0c4d2c02a2f2fb8515c0dda79aba59ec1b1ca9c1a77727f2d343719d
+  - id: pub04
+    file_name: "제4차(24_28)+학교도서관+진흥+기본계획.pdf"
+    pages: 30
+    page: "https://www.moe.go.kr/boardCnts/viewRenew.do?boardID=316&boardSeq=98725&lev=0&searchType=null&statusYN=W&page=1&s=moe&m=0302&opType=N"
+    url: "https://www.moe.go.kr/boardCnts/fileDown.do?m=0302&s=moe&fileSeq=f9cccb883b46f0f4f4efb4097a18f6cf"
+    sha256: 045c5799d5fd8d0cf4fd44cfe431f9bcd454880956d0bf65333c9e0aaecfc7d6
+  - id: pub05
+    file_name: "국가안전시스템 개편 종합대책 대국민 보고(12.31. 기준).pdf"
+    pages: 21
+    page: "https://www.mois.go.kr/frt/bbs/type001/commonSelectBoardArticle.do?bbsId=BBSMSTR_000000000500&nttId=106621#none"
+    url: null
+    sha256: null
+    note: "원래 게시물 삭제 (2026-12-27 확인). 같은 이름의 PDF 를 구하면 data/raw/allganize/pub05.pdf 로 저장. plan2023_RNSS.pdf 는 쪽수(19)와 내용이 달라 쓰지 않음"
+  - id: pub06
+    file_name: "2024년 행정안전부 업무계획.pdf"
+    pages: 21
+    page: "https://www.mois.go.kr/frt/bbs/type001/commonSelectBoardArticle.do?bbsId=BBSMSTR_000000000245&nttId=108550#none"
+    url: "https://www.mois.go.kr/cmm/fms/FileDown.do?atchFileId=FILE_00126474QifYh3i&fileSn=1"
+    sha256: 10a65670740075aaed0fe0366922a49e47885a5405cc116671cc204281606dce
+  - id: pub07
+    file_name: "2024년+국립대학+육성사업+기본계획.pdf"
+    pages: 25
+    page: "https://www.moe.go.kr/boardCnts/viewRenew.do?boardID=337&boardSeq=98698&lev=0&searchType=null&statusYN=W&page=1&s=moe&m=0303&opType=N"
+    url: "https://www.moe.go.kr/boardCnts/fileDown.do?m=0303&s=moe&fileSeq=ab7e3f8027ae7503de66eb3b652144ac"
+    sha256: ddebde131af73d2161802ec30a7682430cbdeedbc0e597d4f80c0fb1e31c3d9f
+  - id: pub08
+    file_name: "2024년 주요업무 추진계획.pdf"
+    pages: 17
+    page: "https://www.mss.go.kr/site/smba/foffice/ex/jobPlan/jobPlanList.do"
+    url: "https://www.mss.go.kr/cmm/fms/FileDown.do?atchFileId=FILE_000000001007813&fileSn=0"
+    sha256: de2c0b5f0f7bc6ac7e988857ac26dd1a53bfc687f7a75d717d753e2e7a81dac5
+  - id: pub09
+    file_name: "외교부-2024년 앙골라개황(저).pdf"
+    pages: 48
+    page: "https://www.mofa.go.kr/www/brd/m_4099/view.do?seq=367714&page=1"
+    url: "https://www.mofa.go.kr/www/brd/m_4099/down.do?brd_id=15388&seq=367714&data_tp=A&file_seq=1"
+    sha256: 0eea3c84210b348f96a6fdccc61ac471c6f69e17fd86c0610ab8acd1ddf1e323
+    page_offset: -1
+    note: "지금 게시된 파일은 47쪽 수정본 (데이터셋 표기 48쪽) → 데이터셋 쪽 번호가 1 큼. 정답 내용으로 12문항 대조"
+  - id: pub10
+    file_name: "240418 도로터널 결로대책 가이드라인(최종).pdf"
+    pages: 9
+    page: "https://www.molit.go.kr/USR/policyData/m_34681/dtl.jsp?search=&srch_dept_nm=&srch_dept_id=&srch_usr_nm=&srch_usr_titl=Y&srch_usr_ctnt=&search_regdate_s=&search_regdate_e=&psize=10&s_category=&p_category=&lcmspage=1&id=4758"
+    url: "https://www.molit.go.kr/portal/common/download/DownloadMltm2.jsp?FilePath=portal/DextUpload/202404/20240418_140336_408.pdf&FileName=a.pdf"
+    sha256: 2d7be633968442c625188c066e640ae80e8a33a4ab1cc14b9a05c7b3b4e74851
+  - id: pub11
+    file_name: "전문교육기관ᆞ항공훈련기관 지정ᆞ인가 및 안전관리 현황__.pdf"
+    pages: 7
+    page: "https://www.molit.go.kr/USR/policyData/m_34681/dtl.jsp?search=&srch_dept_nm=&srch_dept_id=&srch_usr_nm=&srch_usr_titl=Y&srch_usr_ctnt=&search_regdate_s=&search_regdate_e=&psize=10&s_category=&p_category=&lcmspage=2&id=4746"
+    url: "https://www.molit.go.kr/portal/common/download/DownloadMltm2.jsp?FilePath=portal/DextUpload/202401/20240131_154628_305.pdf&FileName=a.pdf"
+    sha256: cd5037e2af18817065f261349f6eb9fe61dce6afab4296107eb675d02357221b
+  - id: pub12
+    file_name: "240319 알기쉬운 청년농신보 책자(최종본)★_배포용.pdf"
+    pages: 32
+    page: "https://www.mafra.go.kr/home/5248/subview.do?enc=Zm5jdDF8QEB8JTJGYmJzJTJGaG9tZSUyRjc5NSUyRjU2OTc3OSUyRmFydGNsVmlldy5kbyUzRmJic0NsU2VxJTNEJTI2cmdzRW5kZGVTdHIlM0QlMjZiYnNPcGVuV3JkU2VxJTNEJTI2cGFzc3dvcmQlM0QlMjZzcmNoQ29sdW1uJTNEJTI2cGFnZSUzRDElMjZyZ3NCZ25kZVN0ciUzRCUyNnJvdyUzRDEwJTI2aXNWaWV3TWluZSUzRGZhbHNlJTI2c3JjaFdyZCUzRCUyNg%3D%3D"
+    url: "https://www.mafra.go.kr/bbs/home/795/576220/download.do"
+    sha256: 141f7a4c8cd5598bab065f74591699907274cee4146f1872a020c79c205b2721
+    note: "대부분 이미지 쪽이라 글자가 없음 → 정답 쪽에 글자가 없는 문항은 제외"

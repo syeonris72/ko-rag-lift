@@ -16,6 +16,8 @@ dependencies = [
   "statsmodels",
   "matplotlib",
   "tqdm",
+  "pymupdf",
+  "truststore",
 ]
 
 [project.optional-dependencies]

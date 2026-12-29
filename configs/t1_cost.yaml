@@ -1,0 +1,27 @@
+# T1 비용 추정 가정 (scripts/estimate_t1.py). 범위: 8모델 × S0·S1·S2·S3·S3-R × N1 × KCL 282문항 1회
+items: 282
+gpus:                         # RunPod Secure Cloud, 2026-12-27 조회
+  L40S: 1.09
+  A100: 2.19                  # A100 SXM 80GB (PCIe 는 2.09, 재고 적음)
+volume_usd_per_hour: 0.014    # 100GB
+tokens:                       # 문항당 (입력, 출력). S0~S3 은 1차 파일럿 282문항 N1, S3-R 과 4B 는 T0 30문항
+  qwen_4b:  {S0: [628, 155], S1: [7657, 124], S2: [7676, 227], S3: [20283, 504], S3-R: [24664, 413]}
+  qwen_14b: {S0: [642, 130], S1: [6747, 204], S2: [7694, 205], S3: [22346, 643], S3-R: [25769, 565]}
+  gemma:    {S0: [569, 136], S1: [6028, 141], S2: [7256, 188], S3: [24686, 648], S3-R: [28044, 555]}
+s3r_synth_only:               # S3 의 앞단계를 재사용할 때 S3-R 의 추가 호출 (T0 실측)
+  qwen_4b: [9325, 160]
+  qwen_14b: [8865, 306]
+  gemma: [8144, 189]
+run_factor: [1.5, 2]          # configs/prices.yaml 과 같은 T0 실측 근거
+setup_hours: [0.04, 0.33]
+measure_hours: [0.05, 0.1]
+models:                       # tok/s: [[입력, 출력] 빠른 쪽, [입력, 출력] 느린 쪽]
+  # 실측한 세 모델은 두 값이 같음. 나머지는 크기에 따른 추정 (Qwen 4B~14B 구간의 기울기 0.84)
+  Qwen3 1.7B:   {gpu: L40S, tokens: qwen_4b,  measured: false, tps: [[35000, 5000], [17800, 3380]]}
+  Qwen3 4B:     {gpu: L40S, tokens: qwen_4b,  measured: true,  tps: [[17800, 3380], [17800, 3380]]}
+  Qwen3 8B:     {gpu: L40S, tokens: qwen_14b, measured: false, tps: [[9800, 2000], [7500, 1500]]}
+  Qwen3 14B:    {gpu: L40S, tokens: qwen_14b, measured: true,  tps: [[5970, 1240], [5970, 1240]]}
+  Gemma 3 1B:   {gpu: L40S, tokens: gemma,    measured: false, tps: [[35000, 5000], [17800, 3380]]}
+  Gemma 3 4B:   {gpu: L40S, tokens: gemma,    measured: false, tps: [[17800, 3380], [12000, 2000]]}
+  Gemma 3 12B:  {gpu: L40S, tokens: gemma,    measured: true,  tps: [[7630, 1330], [7630, 1330]]}
+  Gemma 3 27B:  {gpu: A100, tokens: gemma,    measured: false, tps: [[3800, 1000], [2500, 550]]}

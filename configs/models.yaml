@@ -75,3 +75,34 @@ models:
     name: Qwen/Qwen3-14B
     tokenizer: Qwen/Qwen3-14B
     thinking_control: chat_template
+  gemma3-12b-vllm:
+    backend: vllm
+    name: google/gemma-3-12b-it
+    tokenizer: google/gemma-3-12b-it
+    thinking_control: none
+  # T1 에서 추가 (결정 010)
+  qwen3-1.7b-vllm:
+    backend: vllm
+    name: Qwen/Qwen3-1.7B
+    tokenizer: Qwen/Qwen3-1.7B
+    thinking_control: chat_template
+  qwen3-8b-vllm:
+    backend: vllm
+    name: Qwen/Qwen3-8B
+    tokenizer: Qwen/Qwen3-8B
+    thinking_control: chat_template
+  gemma3-1b-vllm:
+    backend: vllm
+    name: google/gemma-3-1b-it
+    tokenizer: google/gemma-3-1b-it
+    thinking_control: none
+  gemma3-4b-vllm:
+    backend: vllm
+    name: google/gemma-3-4b-it
+    tokenizer: google/gemma-3-4b-it
+    thinking_control: none
+  gemma3-27b-vllm:
+    backend: vllm
+    name: google/gemma-3-27b-it
+    tokenizer: google/gemma-3-27b-it
+    thinking_control: none

@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 from .base import BudgetPool, Ctx, StructureNotApplicable, T_ANSWER, format_numbered
-from .parsing import parse_answer
 
 
 async def run_s0(ctx: Ctx):
     """질문 → 답. 호출 1회."""
     text = ctx.prompts.render("s0_answer", question=ctx.run.item["question"])
-    ans, _ = await ctx.ask("s0_answer", text, parse_answer, temperature=T_ANSWER, max_tokens=ctx.limits.answer)
+    ans, _ = await ctx.ask("s0_answer", text, ctx.parsers.answer, temperature=T_ANSWER, max_tokens=ctx.limits.answer)
     return ctx.finish(ans)
 
 
@@ -21,7 +20,7 @@ def _s1_prompt(ctx: Ctx) -> str:
 async def run_s1(ctx: Ctx):
     """검색(질문 그대로) → 상위 k → 답. 호출 1회 (MARO F)."""
     text = _s1_prompt(ctx)
-    ans, _ = await ctx.ask("s1_answer", text, parse_answer, temperature=T_ANSWER, max_tokens=ctx.limits.answer)
+    ans, _ = await ctx.ask("s1_answer", text, ctx.parsers.answer, temperature=T_ANSWER, max_tokens=ctx.limits.answer)
     return ctx.finish(ans)
 
 
@@ -32,7 +31,7 @@ async def run_s1b(ctx: Ctx):
     text = _s1_prompt(ctx)
     pool = BudgetPool(ctx.budget.total_output, ctx.budget.answer_reserve)
     ans, _ = await ctx.ask(
-        "s1b_answer", text, parse_answer,
+        "s1b_answer", text, ctx.parsers.answer,
         temperature=T_ANSWER, max_tokens=ctx.limits.answer, thinking=True, budget_pool=pool,
     )
     ctx.result.budget = pool.to_dict()

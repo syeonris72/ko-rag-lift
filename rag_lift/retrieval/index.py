@@ -149,7 +149,7 @@ class Hit:
     text: str
     dense_score: float
     rerank_score: float | None = None
-    role: str = "retrieved"  # retrieved | gold | distractor
+    role: str = "retrieved"  # retrieved | gold | adjacent | distractor
 
     def to_dict(self) -> dict:
         return {k: getattr(self, k) for k in

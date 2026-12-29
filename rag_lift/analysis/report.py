@@ -17,6 +17,7 @@ from pathlib import Path
 import pandas as pd
 
 from ..scoring import accuracy_table, item_scores, load_results, to_frame
+from ..scoring.judge import load_scores
 from .lift import budget_table, lift_table, model_contrast, noise_trend, sign_stability
 from .stats import N_BOOT, SEED
 
@@ -42,7 +43,7 @@ def analyze_run(run_dir: str | Path, out_dir: str | Path | None = None, *, n_boo
     run_dir = Path(run_dir)
     records, manifest = load_results(run_dir)
     meta = (manifest.get("config") or {}).get("model_meta") or {}
-    tables = analyze_frame(to_frame(records), meta, n_boot=n_boot, seed=seed)
+    tables = analyze_frame(to_frame(records, load_scores(run_dir)), meta, n_boot=n_boot, seed=seed)
     out = Path(out_dir) if out_dir else run_dir / "analysis"
     out.mkdir(parents=True, exist_ok=True)
     for name, t in tables.items():

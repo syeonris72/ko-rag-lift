@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Protocol
 
+from .parsing import PARSERS, AnswerParsers
 from .prompts import PromptSet
 
 FORMAT_RETRY_PROMPT = "format_retry"
@@ -74,6 +75,10 @@ class Run:
         return self.item.get("dataset", "")
 
     @property
+    def answer_type(self) -> str:
+        return self.item.get("answer_type", "mcqa")
+
+    @property
     def gold_ids(self) -> list[str]:
         meta = self.item.get("meta", {})
         return list(meta.get("gold_usable_ids") or self.item.get("gold_evidence_ids") or [])
@@ -95,7 +100,7 @@ class StructureResult:
     prompt_version: str
     answer: str | None
     gold_answer: str | None
-    correct: bool
+    correct: bool | None          # 서술형(free)은 채점 모델이 매기기 전이라 None
     n_calls: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
@@ -109,6 +114,8 @@ class StructureResult:
     steps: list[dict] = field(default_factory=list)             # 단계별 출력 요약
     budget: dict | None = None
     served_providers: list[str] = field(default_factory=list)  # 호출마다 실제로 응답한 제공자 (중복 없이, 결정 006)
+    answer_type: str = "mcqa"
+    reused: dict | None = None    # 다른 실행에서 가져온 단계의 출처 · 호출 수 · 토큰 (위 합계에 포함됨, 결정 010)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -139,11 +146,16 @@ class Ctx:
                 answer=None,
                 gold_answer=self.run.item.get("gold_answer"),
                 correct=False,
+                answer_type=self.run.answer_type,
             )
 
     @property
     def model_alias(self) -> str:
         return getattr(getattr(self.llm, "spec", None), "alias", "model")
+
+    @property
+    def parsers(self) -> AnswerParsers:
+        return PARSERS[self.run.answer_type]
 
     @property
     def run_key(self) -> str:
@@ -223,7 +235,10 @@ class Ctx:
                 "attempt": attempt,
                 "ok": parsed is not None,
                 "finish_reason": getattr(r, "finish_reason", None),
+                "prompt_tokens": int(getattr(r, "prompt_tokens", 0) or 0),
                 "completion_tokens": getattr(r, "completion_tokens", 0),
+                "reasoning_tokens": int(getattr(r, "reasoning_tokens", 0) or 0),
+                "thinking_leak": bool(getattr(r, "thinking_leak", False)),
                 "text": text,
             })
             if parsed is not None:
@@ -262,7 +277,7 @@ class Ctx:
     def finish(self, answer: str | None) -> StructureResult:
         res = self.result
         res.answer = answer
-        res.correct = answer is not None and answer == res.gold_answer
+        res.correct = None if self.run.answer_type == "free" else (answer is not None and answer == res.gold_answer)
         return res
 
 

@@ -51,12 +51,15 @@ def _n_queries(content: str) -> int:
 
 class PromptAwareResponder:
     def __init__(self, prompts: PromptSet, *, gold_by_question: dict[str, str] | None = None,
-                 accuracy: dict[str, float] | float | None = None, salt: str = "mock"):
+                 accuracy: dict[str, float] | float | None = None, salt: str = "mock",
+                 answer_type: str = "mcqa", n_subs: int = 2):
         self.markers = step_markers(prompts)
         self.retry_text = prompts.texts["format_retry"].strip()
         self.gold = gold_by_question or {}
         self.accuracy = accuracy
         self.salt = salt
+        self.answer_type = answer_type     # "free" 면 "답변: ..." 형식으로 답함
+        self.n_subs = n_subs               # S3 하위 질문 수 (비용 추정용 모의 실행은 상한 3)
         self.seen: list[str] = []
 
     # ------------------------------------------------------------------
@@ -73,6 +76,15 @@ class PromptAwareResponder:
             if q in content:
                 return q
         return None
+
+    def _free(self, model: str, request: dict) -> str:
+        """서술형 모의 답: 질문을 알면 정답 또는 틀린 답 문장, 모르면 고정 문장."""
+        first = next((str(m["content"]) for m in request["messages"] if m["role"] == "user"), "")
+        q = self._question(first)
+        p = self.accuracy.get(model, 0.0) if isinstance(self.accuracy, dict) else float(self.accuracy or 0.0)
+        if q is not None and (_h(self.salt, model, q, "acc") % 10000) / 10000 < p:
+            return self.gold[q]
+        return "모의 답변이라 실제 내용이 아닙니다."
 
     def _letter(self, model: str, request: dict) -> str:
         user_msgs = [m["content"] for m in request["messages"] if m["role"] == "user"]
@@ -92,11 +104,13 @@ class PromptAwareResponder:
         content = str(request["messages"][-1]["content"])
         step = self.step_of(content)
         self.seen.append(step)
-        x = self._letter(model, request)
+        free = self.answer_type == "free"
+        x = self._free(model, request) if free else self._letter(model, request)
+        tail = f"답변: {x}" if free else f"정답: {x}"
         thinking = bool(((request.get("extra_body") or {}).get("reasoning") or {}).get("enabled")) or bool(
             ((request.get("extra_body") or {}).get("chat_template_kwargs") or {}).get("enable_thinking"))
         if step in ("s0_answer", "s1_answer", "s2_final", "s3_synth", "format_retry"):
-            out = f"근거 [1]을 보면 {x}가 맞다.\n정답: {x}"
+            out = f"근거 [1]을 보면 {'다음과 같다' if free else x + '가 맞다'}.\n{tail}"
         elif step == "s2_query":
             out = "검색어: 요건과 효과"
         elif step == "s2_decide":
@@ -104,9 +118,10 @@ class PromptAwareResponder:
             if _n_queries(content) == 1 and _h(self.salt, model, content[:200]) % 2 == 0:
                 out = "검색어: 판례의 예외 사유"
             else:
-                out = f"풀이: [1]에 따름.\n정답: {x}"
+                out = f"풀이: [1]에 따름.\n{tail}"
         elif step == "s3_plan":
-            out = json.dumps({"sub_questions": ["요건은 무엇인가", "예외는 무엇인가"]}, ensure_ascii=False)
+            subs = ["요건은 무엇인가", "예외는 무엇인가", "적용 범위는 무엇인가"][: self.n_subs]
+            out = json.dumps({"sub_questions": subs}, ensure_ascii=False)
         elif step == "s3_draft":
             out = "근거 [1]에 따르면 요건을 갖춘다."
         elif step == "s3_select":

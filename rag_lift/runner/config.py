@@ -71,9 +71,14 @@ class ExperimentConfig:
     reranker: bool = False                    # 결정 001: 리랭커 미사용
     model_meta: dict[str, ModelMeta] = field(default_factory=dict)
     max_inflight_runs: int = 16               # 동시에 진행하는 (문항 × 조건) 실행 수
+    # 단계별 출력 상한 중 바꿀 것 (structures.base.StepLimits). 실제 값은 manifest 의 limits 에 남음
+    step_limits: dict[str, int] = field(default_factory=dict)
+    concurrency: int | None = None            # 백엔드별 동시 요청 수 (없으면 models.yaml 기본값)
     max_consecutive_errors: int = 20          # 연속 오류가 이만큼 나면 실행 중단 (키 오류 · 잔액 부족 등)
     # S1-B · S2-B 출력 상한(thinking 포함)을 모델별로 (결정 007). 없는 모델은 BudgetConfig 기본값(2,000)
     budget_output: dict[str, int] = field(default_factory=dict)
+    # True 면 S3-R 이 같은 실행 폴더의 S3 앞단계(계획 ~ 선택)를 그대로 쓰고 종합만 새로 부름 (결정 010)
+    s3r_reuse: bool = False
 
     def __post_init__(self):
         if self.reps < 1:
@@ -89,6 +94,10 @@ class ExperimentConfig:
                         raise ValueError(f"{s} 는 검색이 없어 잡음 조건을 '{NO_NOISE}' 로만 둠 (받은 값: {n})")
                 elif n not in NOISE_CONDITIONS:
                     raise ValueError(f"{s}: 알 수 없는 잡음 조건 {n} (가능: {NOISE_CONDITIONS})")
+        if self.s3r_reuse:
+            missing = set(self.conditions.get("S3-R", [])) - set(self.conditions.get("S3", []))
+            if "S3-R" not in self.conditions or missing:
+                raise ValueError(f"s3r_reuse 는 S3-R 과 같은 잡음 조건의 S3 가 있어야 함 (빠진 조건: {sorted(missing)})")
         if not self.models:
             raise ValueError("models 가 비어 있음")
         for m, v in self.budget_output.items():
@@ -104,8 +113,15 @@ class ExperimentConfig:
         d = self.to_dict()
         # 실행 속도 설정 · 모델 목록은 제외 (모델은 한 개씩 나눠 돌려도 같은 폴더에 이어 쌓을 수 있게,
         # 모델 이름 · 백엔드는 manifest 의 models 로 따로 비교)
-        for k in ("max_inflight_runs", "max_consecutive_errors", "models"):
+        for k in ("max_inflight_runs", "max_consecutive_errors", "models", "concurrency"):
             d.pop(k, None)
+        # 나중에 생긴 설정은 기본값이면 해시에 넣지 않음 → 이전 실행 폴더(1차 파일럿 등)를 그대로 이어서 쓸 수 있음
+        if d["noise"].get("n0_fill") == "gold_only":
+            d["noise"].pop("n0_fill")
+        if not d["step_limits"]:
+            d.pop("step_limits")
+        if not d["s3r_reuse"]:
+            d.pop("s3r_reuse")
         raw = json.dumps(d, sort_keys=True, ensure_ascii=False)
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 

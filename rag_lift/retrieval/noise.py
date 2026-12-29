@@ -33,6 +33,14 @@ class NoiseConfig:
     n_distractors: int = 5
     max_chars: int | None = 12000
     n2_cap_mode: str = "base_only"  # "base_only" | "total"
+    # N0 에서 정답 조각이 k_final 보다 적을 때 (결정 009)
+    #   "gold_only": 정답 문서 조각만 (KCL, 판례 하나가 문서 하나)
+    #   "adjacent": 같은 원문(parent)의 가까운 쪽 조각으로 채움 (Allganize, 쪽 하나가 문서 하나 · 설계서 3.4)
+    n0_fill: str = "gold_only"
+
+    def __post_init__(self):
+        if self.n0_fill not in ("gold_only", "adjacent"):
+            raise ValueError(f"n0_fill 은 gold_only 또는 adjacent (받은 값: {self.n0_fill})")
 
 
 def apply_char_cap(hits: list[Hit], max_chars: int | None) -> list[Hit]:
@@ -79,7 +87,24 @@ class ContextBuilder:
         firsts = sorted((ids[0] for ids in per_doc), key=lambda i: -scores[i])
         rest = sorted((i for ids in per_doc for i in ids[1:]), key=lambda i: -scores[i])
         chosen = (firsts + rest)[: self.cfg.k_final]
-        return [self.r._hit(i, float(scores[i]), role="gold") for i in chosen]
+        hits = [self.r._hit(i, float(scores[i]), role="gold") for i in chosen]
+        if self.cfg.n0_fill == "adjacent" and len(hits) < self.cfg.k_final:
+            near = self._adjacent(chosen, scores)[: self.cfg.k_final - len(hits)]
+            hits += [self.r._hit(i, float(scores[i]), role="adjacent") for i in near]
+        return hits
+
+    def _adjacent(self, gold_idx: list[int], scores) -> list[int]:
+        """정답 조각과 같은 원문의 나머지 조각: 쪽 거리 → 유사도 순."""
+        chunks = self.r.index.chunks
+        gold_pages: dict[str, set[int]] = {}
+        for i in gold_idx:
+            gold_pages.setdefault(chunks[i]["parent"], set()).add(chunks[i]["page"])
+        out = []
+        for i, c in enumerate(chunks):
+            pages = gold_pages.get(c.get("parent"))
+            if pages and c["page"] not in pages:
+                out.append((min(abs(c["page"] - p) for p in pages), -scores[i], i))
+        return [i for *_, i in sorted(out)]
 
     def n1(self, query: str) -> list[Hit]:
         return self.r.retrieve(query, self.cfg.k_final)
