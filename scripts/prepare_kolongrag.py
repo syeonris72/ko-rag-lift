@@ -17,6 +17,7 @@ import argparse
 import collections
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -104,12 +105,15 @@ def main() -> None:
         "n_docs": len(passages), "n_chars": sum(p["n_chars"] for p in passages),
         "docs_per_item": round(sum(it["meta"]["n_docs"] for it in items) / len(items), 1),
         "unanswerable_answers": sorted({it["gold_answer"] for it in items if not it["answerable"]})[:5],
+        # 답할 수 없는 문항은 같은 문장이 답이므로 자주 나오는 답 · id 형태로 찾음 (자동으로 빼지는 않음)
+        "top_answers": collections.Counter(it["gold_answer"] for it in items).most_common(5),
+        "id_patterns": dict(collections.Counter(re.sub(r"\d+", "#", it["meta"]["source_id"]) for it in items)),
     }
     (out / f"{kl.DATASET_NAME}_stats.json").write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(stats, ensure_ascii=False, indent=2))
     if len(active) != EXPECTED_ANSWERABLE:
         print(f"경고: 답할 수 있는 문항 {len(active)}개 (결정 012 가정 {EXPECTED_ANSWERABLE}개). "
-              "unanswerable_answers 를 보고 fields.unanswerable_markers 나 answerable 을 고칠 것")
+              "top_answers · id_patterns 를 보고 fields.unanswerable_markers 나 answerable 을 고칠 것")
 
 
 if __name__ == "__main__":

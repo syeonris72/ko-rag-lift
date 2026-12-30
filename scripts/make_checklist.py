@@ -47,6 +47,8 @@ def main() -> None:
     args = ap.parse_args()
     path = ROOT / "data" / "checklists" / f"{args.dataset}.yaml"
     if args.freeze:
+        if not path.exists():
+            sys.exit(f"확인 항목 파일이 없음: {path}\n→ 초안을 만들거나(--freeze 없이 실행) 받은 파일을 이 경로로 저장한 뒤 다시 실행")
         J.load_checklist(path, args.dataset)          # 읽히는지 확인
         path.with_suffix(".sha256").write_text(J.checklist_hash(path) + "\n", encoding="utf-8")
         print(f"고정함: {path.with_suffix('.sha256')}")
