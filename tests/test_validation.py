@@ -126,7 +126,7 @@ def test_free_v3_keeps_free_v2_shape():
     assert sorted(FREE3.texts) == sorted(v2.texts)
     assert all(FREE3.placeholders(n) == v2.placeholders(n) for n in v2.texts)
     assert not any(w in t for t in FREE3.texts.values() for w in ("PDF", "공공기관", "사업명"))
-    assert FREE3.frozen_manifest() is None             # 사용자 확인 뒤 scripts/freeze_prompts.py 로 고정
+    FREE3.check_frozen()                               # 2026-12-30 사용자 확인 뒤 고정
 
 
 # ------------------------------------------------------------------ S3-RV · 채점
