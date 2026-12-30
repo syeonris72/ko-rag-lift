@@ -1,0 +1,17 @@
+# Ko-LongRAG 원본 (결정 012). Hugging Face LGAI-EXAONE/Ko-LongRAG (CC BY-NC 4.0)
+# 2026-12-30 기준 필드 이름 · 설정 이름은 확인 전 (논문 그림 7 기준으로 적음)
+# → 먼저 `prepare_kolongrag.py --inspect` 로 설정 · split · 첫 문항을 보고 아래를 고친 뒤 revision 을 고정할 것
+dataset:
+  repo: LGAI-EXAONE/Ko-LongRAG
+  revision: null          # 확인 뒤 커밋 해시로 고정
+  config: null            # multidocQA 가 설정(config)으로 나뉘어 있으면 그 이름
+  split: test
+fields:
+  question: question
+  answer: answer
+  context: context        # [{title, text}] 목록 · 문자열 목록 · JSON 문자열 모두 받음
+  title: title
+  text: text
+  qtype: null             # 비교 · 연결 유형 열이 있으면 이름
+  answerable: null        # 답할 수 있는지 나타내는 열이 있으면 이름 (없으면 답 문장으로 판단)
+  multi_filter: null      # 한 파일에 single · multi 가 섞여 있으면 {column: 열 이름, value: multi 값}

@@ -11,7 +11,9 @@ from dataclasses import dataclass
 
 from ..retrieval.index import Hit
 from .base import Ctx, EvidencePool
-from .multi import KEEP_MAX_CHARS, Selected, chosen_drafts_text, fill_evidence, synth_and_verify, synth_filled
+from .multi import (
+    KEEP_MAX_CHARS, Selected, chosen_drafts_text, fill_evidence, synth_and_verify, synth_filled, verify_filled,
+)
 
 REPLAY_STRUCTURE = "S3-KEEP"
 
@@ -94,8 +96,10 @@ def _is_front(name: str) -> bool:
     return name.startswith(REUSED_STEPS)
 
 
-async def run_s3r_reuse(ctx: Ctx, rec: dict, texts: dict[str, str]):
+async def run_s3r_reuse(ctx: Ctx, rec: dict, texts: dict[str, str], verify: bool = False):
     """S3 기록의 계획 · 검색 · 초안 · 선택을 그대로 쓰고 S3-R 의 종합만 새로 부름 (결정 010).
+
+    verify=True 면 S3-RV: 종합 뒤 검증까지 (결정 012).
 
     호출 수 · 토큰은 앞단계까지 더해 따로 실행한 S3-R 과 같은 뜻으로 두고, 가져온 몫은 reused 에 따로 남김.
     """
@@ -119,4 +123,5 @@ async def run_s3r_reuse(ctx: Ctx, rec: dict, texts: dict[str, str]):
     res.fallbacks = [s for s in rec["fallbacks"] if _is_front(s)]
     res.evidence_dropped = list(rec["evidence_dropped"])
     res.served_providers = list(rec["served_providers"])
-    return await synth_filled(ctx, Selected(state.pool, state.rounds, state.shown, state.drafts_text, state.d_idx))
+    s = Selected(state.pool, state.rounds, state.shown, state.drafts_text, state.d_idx)
+    return await (verify_filled(ctx, s) if verify else synth_filled(ctx, s))

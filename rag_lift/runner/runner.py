@@ -30,7 +30,7 @@ from ..structures import Ctx, PromptSet, Run, run_structure
 from ..structures.base import BudgetConfig, StepLimits
 from ..structures.parsing import PARSER_VERSION
 from ..structures.replay import run_s3r_reuse
-from .config import ExperimentConfig, Plan, RunSpec, expand_plan
+from .config import REUSE_STRUCTURES, ExperimentConfig, Plan, RunSpec, expand_plan
 
 MODES = ("mock", "live")
 RESULTS = "results.jsonl"
@@ -227,7 +227,8 @@ class ExperimentRunner:
         )
         t0 = time.perf_counter()
         if self.reuses(spec):
-            res = await run_s3r_reuse(ctx, self._s3[replace(spec, structure="S3").run_key], self.texts)
+            res = await run_s3r_reuse(ctx, self._s3[replace(spec, structure="S3").run_key], self.texts,
+                                      verify=spec.structure == "S3-RV")
         else:
             res = await run_structure(ctx)
         rec = res.to_dict()
@@ -237,7 +238,7 @@ class ExperimentRunner:
         return rec
 
     def reuses(self, spec: RunSpec) -> bool:
-        return self.cfg.s3r_reuse and spec.structure == "S3-R"
+        return self.cfg.s3r_reuse and spec.structure in REUSE_STRUCTURES
 
     async def run(
         self,

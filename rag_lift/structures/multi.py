@@ -10,6 +10,11 @@ S3-R (수정 S3, 결정 008 의 변형 C · 결정 009)
 - 선택까지는 S3 와 같음
 - 종합에 선택된 근거를 모두 남기고, 하위 질문별 검색 상위부터 번갈아 12,000자까지 채움
 - 검증 단계 없음 → 종합 답이 최종 답. 호출 4~6회, 프롬프트는 S3 와 같은 파일을 씀
+
+S3-RV (결정 012 의 C · D 를 한 번에)
+- S3-R 과 같은 근거로 종합한 뒤 S3 와 같은 검증을 거침. 호출 5~7회
+- s3_final 의 synth = 검증 전 답 (C, S3-R 과 같은 뜻), final = 검증 뒤 답 (D)
+- S3 의 synth · final 이 각각 B · A 이므로, S3 와 S3-RV 두 구조로 A · B · C · D 를 모두 얻음
 """
 from __future__ import annotations
 
@@ -43,12 +48,26 @@ async def run_s3r(ctx: Ctx):
     return await synth_filled(ctx, await _plan_to_select(ctx))
 
 
-async def synth_filled(ctx: Ctx, s: Selected):
-    """S3-R 의 뒷단계: 근거 채움 → 종합. 앞단계를 재사용할 때(structures/replay.py)도 같은 코드를 씀."""
+async def run_s3rv(ctx: Ctx):
+    return await verify_filled(ctx, await _plan_to_select(ctx))
+
+
+def _fill(ctx: Ctx, s: Selected) -> list:
     shown = fill_evidence(s.pool, s.rounds, s.shown, KEEP_MAX_CHARS)
     # 상한으로 빠졌던 조각이 채우기에서 다시 들어올 수 있음
     kept = {h.pid for h in shown}
     ctx.result.evidence_dropped = [p for p in ctx.result.evidence_dropped if p not in kept]
+    return shown
+
+
+async def verify_filled(ctx: Ctx, s: Selected):
+    """S3-RV 의 뒷단계: 근거 채움 → 종합 → 검증. 앞단계 재사용(structures/replay.py)도 같은 코드를 씀."""
+    return await synth_and_verify(ctx, s.pool, _fill(ctx, s), s.drafts_text, s.d_idx)
+
+
+async def synth_filled(ctx: Ctx, s: Selected):
+    """S3-R 의 뒷단계: 근거 채움 → 종합. 앞단계를 재사용할 때(structures/replay.py)도 같은 코드를 씀."""
+    shown = _fill(ctx, s)
     ans, _ = await _synth(ctx, s.pool.format(shown), s.drafts_text)
     ctx.result.steps.append({"step": "s3_final", "synth": ans, "verify": None, "final": ans,
                              "chosen_drafts": s.d_idx, "evidence_shown": [s.pool.number[h.pid] for h in shown]})

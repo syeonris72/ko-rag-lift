@@ -148,8 +148,9 @@ def main() -> None:
         sys.exit(2)
     print(f"끝: 성공 {res.ok} · 오류 {res.errors} · {res.elapsed_s:.0f}초")
     if res.waiting:
-        print(f"S3 기록이 없어 돌리지 않은 S3-R {res.waiting}건 → 같은 명령을 다시 실행하면 S3 부터 이어서 돌림")
-    print(f"채점: python scripts/score_run.py {out_dir.relative_to(ROOT)}")
+        print(f"S3 기록이 없어 돌리지 않은 S3-R · S3-RV {res.waiting}건 → 같은 명령을 다시 실행하면 S3 부터 이어서 돌림")
+    free = items and items[0].get("answer_type") == "free"
+    print(f"채점: python scripts/{'judge_run.py prepare' if free else 'score_run.py'} {out_dir.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
