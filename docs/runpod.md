@@ -79,7 +79,7 @@ Qwen3 4B → Qwen3 14B → Gemma 3 12B 순서입니다. 서버에는 한 번에 
 
 | 데이터 | 문서 수 | 만드는 곳 |
 |---|---|---|
-| Ko-LongRAG | 위키 문서 수백 개 | PC CPU 로 충분 |
+| Ko-LongRAG | multidocQA 300문항의 위키 문단 (중복 제거, 수천 개 예상) | 준비 결과의 `n_docs` · `n_chars` 를 보고 정함 |
 | KoBLEX | 조문 233,544건 (약 2,600만 자) | CPU 는 오래 걸릴 수 있음. GPU 에서 `--device cuda --batch-size 64` |
 
 - GPU 에서 만들 때: 1단계 Pod 을 띄운 김에 vLLM 을 띄우기 전에 저장소를 받아 `pip install -e .` 후 `build_index.py` 실행, `data/index/koblex_bge-m3` 를 PC 로 옮김 (`runpodctl send`). 결정 012 비용에 0.5~1시간(약 $0.55~1.1)으로 들어 있음

@@ -25,6 +25,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("HF_HOME", str(ROOT / "data" / "hf_cache"))
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
 from rag_lift.data import kolongrag as kl  # noqa: E402
 from rag_lift.data.kcl import active_items, read_jsonl, write_jsonl  # noqa: E402
@@ -101,6 +102,7 @@ def main() -> None:
         "by_qtype": dict(collections.Counter(it["meta"]["qtype"] for it in active)),
         "excluded": dict(collections.Counter(it["meta"]["exclude_reason"] for it in items if it["meta"]["excluded"])),
         "n_docs": len(passages), "n_chars": sum(p["n_chars"] for p in passages),
+        "docs_per_item": round(sum(it["meta"]["n_docs"] for it in items) / len(items), 1),
         "unanswerable_answers": sorted({it["gold_answer"] for it in items if not it["answerable"]})[:5],
     }
     (out / f"{kl.DATASET_NAME}_stats.json").write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")

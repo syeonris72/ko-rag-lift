@@ -79,8 +79,26 @@ def test_kolongrag_convert_dedups_docs_and_drops_unanswerable():
     items, passages = kl.convert(rows, F)
     assert [p["doc_id"] for p in passages] == ["klr00001", "klr00002", "klr00003"]
     assert passages[0]["text"] == "가\n가 본문"
-    assert items[0]["gold_evidence_ids"] == ["klr00001", "klr00002"] and items[1]["gold_evidence_ids"] == ["klr00002", "klr00003"]
+    assert items[0]["meta"]["context_doc_ids"] == ["klr00001", "klr00002"]
+    assert items[1]["meta"]["context_doc_ids"] == ["klr00002", "klr00003"]
+    assert all(it["gold_evidence_ids"] == [] for it in items)      # 정답 문서 표시가 없음
     assert [it["meta"].get("exclude_reason") for it in items] == [None, None, "unanswerable", "fewer_than_two_documents"]
+
+
+def test_kolongrag_title_text_string():
+    """실제 원본 형식 (2026-12-30 확인): context 는 "Title: 제목 Text:본문" 을 이어 붙인 문자열."""
+    s = "Title: BAE 해리어 II Text:전투기다. Title: 알파시르 Text:북다르푸르 주의 주도. 본문 속 Title: 가짜 Text:는 그대로"
+    assert kl.split_title_text(s, ["BAE 해리어 II", "알파시르"]) == [
+        ("BAE 해리어 II", "전투기다."), ("알파시르", "북다르푸르 주의 주도. 본문 속 Title: 가짜 Text:는 그대로")]
+    f = replace(F, titles="titles", qtype="task", multi_filter={"column": "task", "value": "multidocQA"})
+    rows = [{"id": "m0", "task": "multidocQA", "question": "q", "answer": "a", "titles": ["가", "나"],
+             "context": "Title: 가 Text:가 본문 Title: 나 Text:나 본문"},
+            {"id": "s0", "task": "singledocQA", "question": "q", "answer": "a", "titles": ["가"], "context": "Title: 가 Text:x"}]
+    items, passages = kl.convert(kl.select_multi(rows, f), f)
+    assert len(items) == 1 and [p["text"] for p in passages] == ["가\n가 본문", "나\n나 본문"]
+    assert items[0]["meta"]["qtype"] == "multidocQA" and items[0]["meta"]["source_id"] == "m0"
+    with pytest.raises(kl.SchemaError, match="있는 값"):
+        kl.select_multi(rows, replace(f, multi_filter={"column": "task", "value": "multi"}))
 
 
 def test_kolongrag_schema_errors_and_filters():
