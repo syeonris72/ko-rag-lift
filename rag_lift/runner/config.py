@@ -23,6 +23,7 @@ from ..structures import STRUCTURES
 NO_NOISE = "none"          # S0 처럼 검색이 없는 구조의 잡음 표시
 BUDGET_STRUCTURES = ("S1-B", "S2-B")
 RETRIEVAL_FREE = ("S0",)
+REUSE_STRUCTURES = ("S3-R", "S3-RV")   # s3r_reuse 일 때 S3 앞단계를 재사용하는 구조
 
 
 @dataclass(frozen=True)
@@ -37,9 +38,14 @@ class ItemSelection:
     sample: int | None = None    # 시드 고정 무작위 n문항 (스모크 테스트용)
     seed: int = 20261213
     qids: list[str] | None = None  # 문항 직접 지정
+    split: str | None = None     # meta.split 이 이 값인 문항만 (dev · test, 결정 012)
 
     def apply(self, items: list[dict]) -> list[dict]:
         out = list(items)
+        if self.split is not None:
+            out = [it for it in out if it.get("meta", {}).get("split") == self.split]
+            if not out:
+                raise ValueError(f"split={self.split} 인 문항이 없음 (준비 스크립트로 개발용 문항을 나눴는지 확인)")
         if self.qids:
             want = set(self.qids)
             out = [it for it in out if it["qid"] in want]
@@ -95,9 +101,10 @@ class ExperimentConfig:
                 elif n not in NOISE_CONDITIONS:
                     raise ValueError(f"{s}: 알 수 없는 잡음 조건 {n} (가능: {NOISE_CONDITIONS})")
         if self.s3r_reuse:
-            missing = set(self.conditions.get("S3-R", [])) - set(self.conditions.get("S3", []))
-            if "S3-R" not in self.conditions or missing:
-                raise ValueError(f"s3r_reuse 는 S3-R 과 같은 잡음 조건의 S3 가 있어야 함 (빠진 조건: {sorted(missing)})")
+            reusing = [s for s in REUSE_STRUCTURES if s in self.conditions]
+            missing = {n for s in reusing for n in self.conditions[s]} - set(self.conditions.get("S3", []))
+            if not reusing or missing:
+                raise ValueError(f"s3r_reuse 는 S3-R · S3-RV 와 같은 잡음 조건의 S3 가 있어야 함 (빠진 조건: {sorted(missing)})")
         if not self.models:
             raise ValueError("models 가 비어 있음")
         for m, v in self.budget_output.items():
@@ -122,6 +129,8 @@ class ExperimentConfig:
             d.pop("step_limits")
         if not d["s3r_reuse"]:
             d.pop("s3r_reuse")
+        if d["items"].get("split") is None:
+            d["items"].pop("split", None)
         raw = json.dumps(d, sort_keys=True, ensure_ascii=False)
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 

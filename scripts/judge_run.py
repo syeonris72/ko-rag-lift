@@ -26,7 +26,12 @@ from rag_lift.scoring import judge as J  # noqa: E402
 from rag_lift.scoring.results import load_results  # noqa: E402
 from rag_lift.structures import PromptSet  # noqa: E402
 
-CHECKLIST = ROOT / "configs" / "allganize_checklist.yaml"
+CHECKLISTS = {"allganize_public": ROOT / "configs" / "allganize_checklist.yaml"}   # 그 밖의 데이터는 아래
+
+
+def checklist_path(dataset: str) -> Path:
+    """데이터별 확인 항목 파일. 검증 실험 데이터(결정 012)는 원문을 담으므로 data/checklists/ (저장소 밖)."""
+    return CHECKLISTS.get(dataset, ROOT / "data" / "checklists" / f"{dataset}.yaml")
 CHARS_PER_TOKEN = 1.3       # 한국어 글자 ÷ 토큰 (비용 추정용 가정, 토큰을 많게 잡는 쪽)
 OUT_TOKENS = 200
 BATCH_CHARS = 1_800_000     # 배치 하나의 글자 수 상한
@@ -39,7 +44,7 @@ def setup(run_dir: Path):
     cfg = manifest["config"]
     items_path = ROOT / cfg["items_path"]
     items = {x["qid"]: x for x in J._read(items_path)}
-    checklist = J.load_checklist(CHECKLIST, cfg["dataset"])
+    checklist = J.load_checklist(checklist_path(cfg["dataset"]), cfg["dataset"])
     missing = {r["qid"] for r in records} - set(checklist)
     if missing:
         sys.exit(f"확인 항목이 없는 문항: {sorted(missing)}")
@@ -51,7 +56,7 @@ def make_requests(run_dir: Path, version: str):
     prompts = PromptSet.load(version)
     prices = yaml.safe_load((ROOT / "configs" / "prices.yaml").read_text(encoding="utf-8"))
     p = prices["judge"]
-    todo = J.to_judge(records, J.load_scores(run_dir))
+    todo = J.to_judge(records, J.load_scores(run_dir))   # S3 · S3-RV 의 검증 전 답 포함
     reqs = [J.build_request(r, items[r["qid"]], checklist[r["qid"]], prompts, p["model"]) for r in todo]
     chars = sum(len(m["content"]) for q in reqs for m in q["body"]["messages"])
     usd = (chars / CHARS_PER_TOKEN * p["input"] + len(reqs) * OUT_TOKENS * p["output"]) / 1e6 * p["batch_discount"]
@@ -89,7 +94,7 @@ def cmd_submit(run_dir: Path, args) -> None:
     if not args.live:
         sys.exit("실제 제출은 --live 를 붙일 것 (비용 발생)")
     prompts.check_frozen()
-    J.check_checklist_frozen(CHECKLIST)
+    J.check_checklist_frozen(checklist_path(manifest["config"]["dataset"]))
     batches_path = run_dir / "judge" / "batches.json"
     batches = json.loads(batches_path.read_text(encoding="utf-8")) if batches_path.exists() else []
     if any(not b.get("collected") for b in batches):
@@ -104,7 +109,7 @@ def cmd_submit(run_dir: Path, args) -> None:
             up = client.files.create(file=f, purpose="batch")
         b = client.batches.create(input_file_id=up.id, endpoint="/v1/chat/completions", completion_window="24h")
         batches.append({"id": b.id, "requests": path.name, "prompt": prompts.fingerprint(),
-                        "checklist": J.checklist_hash(CHECKLIST)[:16], "collected": False})
+                        "checklist": J.checklist_hash(checklist_path(manifest["config"]["dataset"]))[:16], "collected": False})
         batches_path.write_text(json.dumps(batches, indent=2), encoding="utf-8")   # 제출마다 저장
         print(f"제출: {path.name} → {b.id}")
 

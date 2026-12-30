@@ -1,0 +1,34 @@
+# 검증 실험 1단계 (결정 012, 이슈 #27): KoBLEX 개발용 30문항 × Qwen3 14B · Gemma 3 12B, vLLM 동일 서빙
+# 구조: S0 · S1 · S3 · S3-RV (S3 의 검증 전 · 뒤 = B · A, S3-RV 의 검증 전 · 뒤 = C · D). 문항당 실행 4건
+# 모의 실행: python scripts/run_experiment.py configs/experiments/validation_dev_koblex.yaml   (비용 없음)
+# 실제 실행: 서버에 띄운 모델 하나씩 --live --models qwen3-14b-vllm                       (GPU 대여 비용, 실행 직전 승인)
+# 채점: python scripts/judge_run.py prepare outputs/runs/validation_dev_koblex               (채점 제출은 따로 승인)
+# 점검: python scripts/check_stage1.py outputs/runs/validation_dev_koblex
+name: validation_dev_koblex
+dataset: koblex
+items_path: data/processed/koblex_items.jsonl
+index_dir: data/index/koblex_bge-m3
+prompt_version: free_v3
+models_config: configs/models.yaml
+models: [qwen3-14b-vllm, gemma3-12b-vllm]
+model_meta:
+  qwen3-14b-vllm: {family: qwen3, size_b: 14}
+  gemma3-12b-vllm: {family: gemma3, size_b: 12}
+conditions:
+  S0: [none]
+  S1: [N1]
+  S3: [N1]
+  S3-RV: [N1]
+s3r_reuse: true        # S3-RV 는 S3 의 계획 ~ 선택 기록을 그대로 쓰고 종합 · 검증만 새로 부름
+reps: 1
+items:
+  split: dev           # 준비 스크립트가 표시한 개발용 30문항 (rag_lift/data/split.py)
+noise:
+  k_final: 8
+  max_chars: 12000
+step_limits:
+  verify: 512          # 서술형은 고친 답을 문장으로 쓰므로 256 에서 늘림 (2차 파일럿과 같음)
+reranker: false
+concurrency: 16
+max_inflight_runs: 32
+max_consecutive_errors: 10

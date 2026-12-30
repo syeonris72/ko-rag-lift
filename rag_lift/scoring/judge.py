@@ -4,6 +4,8 @@
 - 점수: 항목 전부 맞음 2 / 절반 이상 1 / 절반 미만 0
 - 채점 모델에는 질문 · 확인 항목 · 최종 답변만 줌. 모델 · 구조 이름과 과정 기록은 주지 않음
 - 답이 없는 실행(answer=None)은 보내지 않고 0점 (results._correct)
+- S3 · S3-RV 는 검증 전 답(s3_final.synth)도 따로 채점 (결정 012 의 B · C). 열쇠는 run_key + "|synth"
+  검증 뒤 답과 같으면 보내지 않음 (같은 답이므로 최종 답 점수를 씀, synth_score)
 - 파일 (<실행 폴더>/judge/)
     requests_NN.jsonl  Batch API 입력. custom_id 는 run_key 해시 (모델 · 구조가 드러나지 않음)
     batches.json       제출한 배치 ID
@@ -84,14 +86,53 @@ def load_scores(run_dir: str | Path) -> dict[str, int]:
     rows = _read(Path(run_dir) / "judge" / SCORES)
     if not rows:
         return {}
-    now = {r["run_key"]: answer_hash(r["answer"]) for r in load_results(run_dir)[0]
-           if is_free(r) and r.get("answer") is not None}
+    now = {u["run_key"]: answer_hash(u["answer"]) for u in judge_units(load_results(run_dir)[0])}
     return {r["run_key"]: r["score"] for r in rows if now.get(r["run_key"]) == r["answer_sha1"]}
 
 
+SYNTH_SUFFIX = "|synth"
+SYNTH_STRUCTURES = ("S3", "S3-RV")
+
+
+def synth_answer(rec: dict) -> str | None:
+    """S3 · S3-RV 의 검증 전 답 (없으면 None)."""
+    if rec.get("structure") not in SYNTH_STRUCTURES:
+        return None
+    finals = [s for s in rec.get("steps", []) if s.get("step") == "s3_final"]
+    return finals[-1].get("synth") if finals else None
+
+
+def judge_units(records: Iterable[dict]) -> list[dict]:
+    """채점할 답 목록: 실행의 최종 답 + (S3 · S3-RV) 최종 답과 다른 검증 전 답.
+
+    최종 답은 실행 기록 그대로, 검증 전 답은 run_key · answer 만 바꾼 사본
+    → build_request · scores_from_batch 가 그대로 씀.
+    """
+    out = []
+    for r in records:
+        if not is_free(r):
+            continue
+        if r.get("answer") is not None:
+            out.append(r)
+        s = synth_answer(r)
+        if s is not None and s != r.get("answer"):
+            out.append({**r, "run_key": r["run_key"] + SYNTH_SUFFIX, "answer": s, "variant": "synth"})
+    return out
+
+
+def synth_score(rec: dict, scores: dict[str, int]) -> int | None:
+    """검증 전 답의 점수: 답 없음 0, 최종 답과 같으면 최종 답 점수, 아니면 따로 채점한 점수 (없으면 None)."""
+    s = synth_answer(rec)
+    if s is None:
+        return 0
+    if s == rec.get("answer"):
+        return scores.get(rec["run_key"])
+    return scores.get(rec["run_key"] + SYNTH_SUFFIX)
+
+
 def to_judge(records: Iterable[dict], scored: dict[str, int]) -> list[dict]:
-    """채점이 필요한 실행 (서술형 · 답 있음 · 점수 없음)."""
-    return [r for r in records if is_free(r) and r.get("answer") is not None and r["run_key"] not in scored]
+    """채점이 필요한 답 (서술형 · 답 있음 · 점수 없음). 검증 전 답 포함 (judge_units)."""
+    return [u for u in judge_units(records) if u["run_key"] not in scored]
 
 
 def build_request(rec: dict, item: dict, checklist: list[str], prompts: Any, model: str) -> dict:
@@ -136,7 +177,7 @@ def parse_judgement(text: str, n_items: int) -> tuple[int, list[str]]:
 def scores_from_batch(lines: Iterable[dict], records: Iterable[dict],
                       checklist: dict[str, list[str]]) -> tuple[list[dict], list[str]]:
     """Batch 응답 줄 → (점수 줄, 실패한 run_key). 실패는 다음 prepare 에 다시 들어감."""
-    by_id = {custom_id(r["run_key"]): r for r in records if is_free(r) and r.get("answer") is not None}
+    by_id = {custom_id(u["run_key"]): u for u in judge_units(records)}
     rows, failed = [], []
     for x in lines:
         rec = by_id.get(x.get("custom_id"))

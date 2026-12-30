@@ -1,0 +1,18 @@
+# Ko-LongRAG 원본 (결정 012). Hugging Face LGAI-EXAONE/Ko-LongRAG (CC BY-NC 4.0)
+# 2026-12-30 --inspect 로 확인: 설정 ko_longrag, split test 600행 (single 300 · multi 300),
+# 열 id · task · question · answer · titles · prompt · context (context 는 "Title: 제목 Text:본문" 이어 붙인 문자열)
+dataset:
+  repo: LGAI-EXAONE/Ko-LongRAG
+  revision: 300e8a1ecaa1647872df2e8b20438cc5cae1e8de
+  config: ko_longrag
+  split: test
+fields:
+  question: question
+  answer: answer
+  context: context        # "Title: 제목 Text:본문" 문자열 (titles 의 제목 앞에서 나눔)
+  titles: titles
+  title: title
+  text: text
+  qtype: task
+  answerable: null        # 답할 수 있는지 나타내는 열이 있으면 이름 (없으면 답 문장으로 판단)
+  multi_filter: {column: task, value: multidocQA}

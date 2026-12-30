@@ -5,6 +5,7 @@
 | v1 | 고정 (2026-12-17) | `v1/MANIFEST.sha256` |
 | free_v1 (서술형) | 고정 (2026-12-27), 스모크 중단 뒤 free_v2 로 교체 | `free_v1/MANIFEST.sha256` |
 | free_v2 (서술형) | 고정 (2026-12-27) | `free_v2/MANIFEST.sha256` |
+| free_v3 (서술형, 검증 실험) | 고정 (2026-12-30) | `free_v3/MANIFEST.sha256` |
 | judge_v1 (서술형 채점) | 고정 (2026-12-27), 스모크 채점 뒤 judge_v2 로 교체 | `judge_v1/MANIFEST.sha256` |
 | judge_v2 (서술형 채점) | 고정 (2026-12-27) | `judge_v2/MANIFEST.sha256`, 확인 항목은 `configs/allganize_checklist.sha256` |
 

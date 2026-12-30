@@ -53,3 +53,49 @@ Qwen3 4B → Qwen3 14B → Gemma 3 12B 순서입니다. 서버에는 한 번에 
 - Gemma 3 27B 는 L40S 에 올라가지 않아 A100 80GB Pod 을 따로 사용
 - Gemma 3 1B · 4B · 27B 도 실행 전에 Hugging Face 에서 접근 권한 확인
 - 모델마다 결과 1,410줄 (282문항 × 5구조). 「S3 기록이 없어 돌리지 않은 S3-R」 이 나오면 같은 명령을 다시 실행
+
+## 검증 실험 1단계 (결정 012, 이슈 #27)
+
+개발용 30문항 × 2모델(Qwen3 14B, Gemma 3 12B) × 데이터 2개. 설정은 `configs/experiments/validation_dev_koblex.yaml`, `validation_dev_kolongrag.yaml`.
+
+### 1. 준비 (비용 없음, PC)
+
+```powershell
+# KoBLEX: GitHub 에서 원본 2개(약 100MB) 받고 변환. 개발용 30문항은 meta.split = dev
+.venv\Scripts\python scripts\prepare_koblex.py --download
+# Ko-LongRAG: 먼저 구조를 보고 configs/kolongrag.yaml 의 config · split · fields · revision 을 고친 뒤 변환
+.venv\Scripts\python scripts\prepare_kolongrag.py --inspect
+.venv\Scripts\python scripts\prepare_kolongrag.py
+# 확인 항목 초안 → data/checklists/ (저장소에 올리지 않음)
+.venv\Scripts\python scripts\make_checklist.py koblex
+.venv\Scripts\python scripts\make_checklist.py kolongrag_multi
+```
+
+- KoBLEX 확인 항목은 정답 문장을 문장 단위로 나눈 초안. 개발용 30문항(파일 맨 위, `# 개발용`)은 한 문장에 여러 사실이 든 것을 나누고 확인한 뒤 `--freeze`
+- `prompts/free_v3` 를 확인한 뒤 `scripts\freeze_prompts.py free_v3` 로 고정 (고정 전에는 모의 실행만 됨)
+- 모의 실행: `scripts\run_experiment.py configs\experiments\validation_dev_koblex.yaml` (색인이 있어야 함)
+
+### 2. 색인
+
+| 데이터 | 문서 수 | 만드는 곳 |
+|---|---|---|
+| Ko-LongRAG | multidocQA 300문항의 위키 문단 (중복 제거, 수천 개 예상) | 준비 결과의 `n_docs` · `n_chars` 를 보고 정함 |
+| KoBLEX | 조문 233,544건 (약 2,600만 자) | CPU 는 오래 걸릴 수 있음. GPU 에서 `--device cuda --batch-size 64` |
+
+- GPU 에서 만들 때: 1단계 Pod 을 띄운 김에 vLLM 을 띄우기 전에 저장소를 받아 `pip install -e .` 후 `build_index.py` 실행, `data/index/koblex_bge-m3` 를 PC 로 옮김 (`runpodctl send`). 결정 012 비용에 0.5~1시간(약 $0.55~1.1)으로 들어 있음
+
+### 3. 실행 · 채점 · 점검
+
+- 실행: 위 3절과 같음. 모델마다 두 설정을 이어서 돌림 (`--live --models qwen3-14b-vllm`)
+- 채점: `scripts\judge_run.py prepare outputs\runs\validation_dev_koblex` 로 건수 · 예상 비용 확인 → 승인 뒤 `submit --live`. S3 · S3-RV 의 검증 전 답(B · C)도 최종 답과 다르면 따로 채점
+- 점검: `scripts\check_stage1.py outputs\runs\validation_dev_koblex outputs\runs\validation_dev_kolongrag`
+  - 멈추는 기준(형식 실패 5%, S1 0.90, S0 와 S1 차이 0.05), 구조별 실측 토큰, 모델별 실행 시간
+  - 구조 사이의 점수 차이는 1단계에서 보지 않으므로 출력하지 않음
+
+### 비용 멈추는 기준 (2026-12-30 사용자 승인)
+
+| 항목 | 기준 | 넘으면 |
+|---|---|---|
+| RunPod | 1단계 합계 $3 (예상 상한 $2.4 + 여유) | Pod Terminate, 남은 실행은 다시 계산한 뒤 승인 |
+| Pod 자동 정지 | 시작 + 3시간 | 같음 |
+| 채점 (OpenAI) | $0.5 (예상 상한 $0.3) | 제출 전 `prepare` 의 예상 비용이 넘으면 제출하지 않음 |

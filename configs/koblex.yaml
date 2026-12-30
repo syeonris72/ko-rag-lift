@@ -1,0 +1,9 @@
+# KoBLEX 원본 (결정 012). 내려받은 파일의 sha256 이 다르면 준비 스크립트가 멈춤
+# - 출처: https://github.com/daehuikim/KoBLEX (CC BY-NC 4.0), experiments/source/ 의 두 파일
+# - revision: 2026-12-30 확인한 커밋. 이 커밋으로 문항 226개 · 조문 233,544건 · 정답 조문 443개 모두 말뭉치에서 찾음
+dataset:
+  repo: daehuikim/KoBLEX
+  revision: b9e00a90dfc422a35678ac068e0db752da15dfbe
+  files:
+    koblex.jsonl: d02133763ef76dc1cb30ffb27e2489220439a28ee1435b3be16a780535380d8e
+    statute.jsonl: 0f50fdfe4d7dbad388235deb338b016634ec3e51b3d760cb81e3b5f525f4b053
